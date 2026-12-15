@@ -1,0 +1,41 @@
+.eqf,.eqf-tools,.family-entry{--mint:#71f6cd;--edge:#345776;--ink:#eaf6ff;font:500 16px/1.45 "Exo 2",system-ui,sans-serif;color:var(--ink)}
+dialog.eqf{position:fixed;inset:0;margin:auto;width:min(460px,94vw);max-height:90dvh;padding:20px;border:1px solid var(--edge);border-radius:24px;background:linear-gradient(150deg,#163652,#0b1528 330px);box-shadow:0 20px 90px #000a;overscroll-behavior:contain;text-align:left;overflow:auto;overflow-wrap:anywhere}
+.eqf::backdrop{background:#030b1bda;backdrop-filter:blur(5px)}
+.eqf header,.eqf .tools:not([hidden]),.eqf-tools div,.eqf .bars,.eqf .metrics{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.eqf header{margin-bottom:15px}
+.eqf h2,.eqf h3{margin:2px 0 10px;font:700 23px/1.2 "Exo 2",system-ui,sans-serif;color:white}
+.eqf h3{font-size:20px;margin-top:12px}
+.eqf p,.eqf footer{font-size:15px;color:#c8dbee;margin:12px 0}
+.eqf p:empty{display:none}
+.eqf p[role=status],.eqf #notice{color:#ffdb89}
+.eqf small,.eqf-tools span{display:block;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--mint);font-weight:bold}
+.eqf button,.eqf-tools button,.btn.family-entry,.eqf input{min-height:44px;font:600 15px/1.3 "Exo 2",system-ui,sans-serif;border-radius:12px;border:1px solid var(--edge);padding:10px 13px;background:#1c3652;color:var(--ink);cursor:pointer}
+.eqf button:disabled{opacity:.45}
+.eqf .primary,.eqf button:hover:not(:disabled),.eqf-tools button:hover{background:var(--mint);color:#05212f}
+.eqf form,.eqf label{display:grid;gap:9px;margin:10px 0}
+.eqf input{width:100%;min-width:0;font-size:16px;background:#071429;cursor:text}
+.eqf code{display:block;background:#071429;text-align:center;padding:12px 4px;color:var(--mint);font-size:clamp(13px,3.7vw,18px);user-select:all}
+.eqf article,.eqf details{border:1px solid var(--edge);border-radius:16px;padding:14px;margin:14px 0;background:#10243b}
+.eqf summary{cursor:pointer;font-weight:bold;color:var(--mint)}
+.eqf article details{padding:10px;background:#0a192c}
+.eqf footer{font-size:13px}
+.eqf .metrics div,.eqf .bars div{text-align:center;font-size:12px;flex:1;color:#cbe4ff}
+.eqf .metrics b{display:block;color:var(--mint);font-size:21px}
+.eqf .bars{align-items:flex-end}
+.eqf .bars i{display:block;background:linear-gradient(#71f6cd,#2f85be);margin:4px auto;border-radius:4px;width:75%}
+.eqf-tools{margin:12px auto;width:100%;padding-bottom:12px}
+.eqf-tools button{flex:1;font-size:13px;padding:8px 4px}
+.eqf-tools .forest,.eqf .scene{background:linear-gradient(90deg,#052332ed,transparent),url(assets/environments/fraction-forest.svg) center/cover;border:1px solid #449691;border-radius:16px}
+.eqf-tools .forest{width:100%;text-align:left;padding:16px;font-size:20px;margin-bottom:8px;color:white}
+.eqf .scene{height:150px;position:relative;overflow:hidden;background-color:#174363}
+.eqf .river{position:absolute;inset:62% 0 0;background:repeating-linear-gradient(170deg,#248fbc,#136694 9px,#308bae 11px)}
+.eqf .deck{position:absolute;left:15%;top:60%;width:70%;display:flex}
+.eqf .deck i{height:17px;flex:none;background:linear-gradient(#ffe2a0,#bd7437);border:1px solid #50331d;border-radius:4px}
+.eqf .rover,.eqf .scene span{position:absolute;bottom:39%;font-size:32px;left:1%;transform:scaleX(-1);transition:left 1.4s ease-in-out}
+.eqf .scene span{left:auto;right:3%;color:#ffe290}
+.eqf .won .rover{left:83%}
+.eqf .river:after,.eqf .river:before{content:'';position:absolute;top:-3px;height:100%;width:15%;background:linear-gradient(#78bf56 12%,#75482d 13%,#452b24)}
+.eqf .river:after{right:0}
+@media(prefers-reduced-motion:reduce){.eqf .rover{transition:none}}
+.home-task-list.eqf-simple .home-task-rows,.home-task-list.eqf-simple .sq-sub:has(+ .home-task-rows){display:none}
+.eqf-plan{display:block;margin:8px auto;background:transparent;color:#a6ecff;font:600 15px "Exo 2",sans-serif;border:0;cursor:pointer;min-height:44px}
