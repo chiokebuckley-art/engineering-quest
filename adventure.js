@@ -76,17 +76,19 @@ function render(){
  if(!box)return
  box.classList.toggle('quiet',p.calm)
  const t=route[pick],k=t?.k??featured[day()],done=route.filter(t=>t.done).length
+ const remaining=route.filter(z=>!z.done)
  const progress=t?.end?.match(/(\d+)\/(\d+)/)
- const n=t?.done?5:progress?Math.floor(5*progress[1]/progress[2]):0
- box.innerHTML=`<div class="bar"><b>✦ ${events[day()]}</b>${btn('settings','BOLT ⚙')}</div>
- ${scene(k,n)}<div class="panel"><small>${esc(game(id)?.character?.name)} · ${themes[p.theme]} / ${done} of ${route.length} tasks</small>
+ const n=t?.done?5:progress&&+progress[2]?Math.floor(5*progress[1]/progress[2]):0
+ box.innerHTML=`<div class="aqrow"><b>✦ ${events[day()]}</b>${btn('settings','BOLT ⚙')}</div>
+ ${scene(k,n)}<div class="aqbrief"><small>${esc(game(id)?.character?.name)} · ${themes[p.theme]} / ${done} of ${route.length} tasks</small>
  <h2>${t?tasks[k]:'Explore the city'}</h2>
  <p>${t?esc(t.label.replace(/\d+ (facts |reviews? )?due/ig,'review').replace(/ · \d+ to review/ig,'')):'Choose a practice game below.'}</p>
  ${t?btn('go',(t.done?'Replay':t.end==='resume'?'Resume':'Start')+' daily task →','gold wide'):''}
- <div class="bar">${btn('lab'+k,'Practice · '+places[k]+' ↗')}${btn('hear','Listen')}</div></div>
- <div class="bar"><strong>Mission map</strong>${btn('gallery','All 10 games')}</div>
+ <div class="aqrow">${btn('lab'+k,'Practice · '+places[k]+' ↗')}${btn('hear','Listen')}</div></div>
+ ${remaining.length?'<div class="rounds"><small>Next adventure · '+Math.min(3,remaining.length)+' tasks</small>'+remaining.slice(0,3).map(z=>btn('pick'+route.indexOf(z),places[z.k])).join('')+'</div>':'<p>Daily work complete! Explore your island.</p>'}
+ <div class="aqrow"><strong>Mission map</strong>${btn('gallery','All 10 games')}</div>
  <div class="map">${route.map(({k,done,end,label},i)=>`<button aria-label="${esc(label)}" data-do="pick${i}" class="${i===pick?'chosen':''}" style="--ink:${colors[k]}">${landmark(k,done?5:1)}<span>${places[k]}<small>${done?'✓ Done':esc(end)}</small></span></button>`).join('')}</div>
- <div class="bar">${btn('island','Build My Island →')}${btn('plan','Full daily plan ↓')}</div>`
+ <div class="aqrow">${btn('island','Build My Island →')}${btn('plan','Full daily plan ↓')}</div>`
 }
 const strip=document.createElement('aside')
 strip.onclick=action
@@ -98,10 +100,16 @@ function track(redraw=false){
  const step=session?((session-1)%5)+1:0
  strip.className='aq companion'+(p.calm?' quiet':'')
  strip.innerHTML=btn('coach',bolt(misses?'oops':step?'flip':'')+'<span><small>'+places[live]+' · '+step+'/5</small><strong>'+esc(feedback||tasks[live])+'</strong><span class="charge">'+repeat(5,i=>'<i class="'+(i<step?'on':'')+'"></i>')+'</span></span>'+landmark(live,step),'pilot')+btn('hide','×')
- main.before(strip)
+ if(!strip.isConnected)main.before(strip)
 }
 function coach(){
  const tips=['Think of 100% as the whole. For 25%, split it into four equal parts.','Find the first step that changed the value incorrectly. Try the opposite operation to check it.','Draw a quick model. What is known? What are you looking for?','Solve one smaller example. Explain why it works.','Say the word, then use it in an example.','Name the unknown. Look for groups, totals and differences.','Keep both sides equal. Undo the last operation first.','Use a fact you remember, then add or remove one group.','Label lengths before counting square units.','Count equally likely outcomes, then the ones that match.']
+ const label=route[pick]?.label||''
+ if(/powers of 10/i.test(label))tips[live]='Count the zeros in 100 or 1,000. Each factor of 10 moves every digit one place left when you multiply.'
+ else if(/chance|probab/i.test(label))tips[live]=tips[9]
+ else if(/fraction/i.test(label))tips[live]='The bottom number tells you how many equal parts make a whole. The top counts how many you have.'
+ else if(/multiplication|times table/i.test(label))tips[live]='Draw equal rows. Count the dots in one row, then count the rows.'
+ else if(live===0&&!/percent/i.test(label))tips[live]='Use a small example first. Draw what the numbers stand for, then explain it out loud.'
  show('BOLT · '+places[live],scene(live,session?1+(session-1)%5:0)+'<h2>'+session+' correct this trip</h2><p>Every five correct answers light a district. Your lesson tracks its own goal.</p><p id="tip">'+tips[live]+'</p>'+btn('tip','Listen')+btn('close','Back to work','gold wide'))
 }
 const dlg=document.createElement('dialog');dlg.className='aq';document.body.append(dlg)
@@ -109,18 +117,18 @@ const toast=document.createElement('div');toast.className='aq reaction';toast.se
 dlg.onclose=()=>{clearTimeout(delay);if(window.speechSynthesis)speechSynthesis.cancel()}
 function show(title,body){
  dlg.classList.toggle('quiet',p.calm)
- dlg.innerHTML='<div class="bar"><strong>'+title+'</strong>'+btn('close','Close ×')+'</div>'+body
+ dlg.innerHTML='<div class="aqrow"><strong>'+title+'</strong>'+btn('close','Close ×')+'</div>'+body
  if(!dlg.open)dlg.showModal()
  dlg.scrollTop=0
 }
 function gallery(){
  show('Practice games',`<p>Five steps earn 3 My Island bricks once per game each day. Today’s event earns 2 extra. Practice leaves daily tasks and grades unchanged.</p>
  ${btn('lab'+featured[day()],events[day()]+' · '+places[featured[day()]]+' →','gold wide')}
- <div class="map">${places.map((v,k)=>`<button style="--ink:${colors[k]}" data-do="lab${k}">${landmark(k,p.unlocks[k]?5:0)}<span>${v}<small>${p.done[k]===date()?'✓ Replay':p.runs[k]?.date===date()?p.runs[k].n+'/5':'Play'}</small></span></button>`).join('')}</div>
+ <div class="map">${places.map((v,k)=>`<button style="--ink:${colors[k]}" data-do="lab${k}">${landmark(k,p.unlocks[k]?5:0)}<span>${v}<small>${p.done[k]===date()?'✓ Replay':p.runs[k]?.date===date()?p.runs[k].n+'/5':p.unlocks[k]?'★ Restored':'Play'}</small></span></button>`).join('')}</div>
  <p>${p.bricks} bricks earned · ${Object.keys(p.unlocks).length} of 10 landmarks restored</p><p>Get four steps right on your first try in a run to unlock a power. Powers narrow choices or move the slider one step from the answer.</p>`)
 }
 function settings(){
- show('Meet BOLT',`<div class="bar">${bolt()}<p>Choose your world. Each player keeps their own settings. Earn a crown with five correct practice steps.</p></div>
+ show('Meet BOLT',`<div class="aqrow">${bolt()}<p>Choose your world. Each player keeps their own settings. Earn a crown with five correct practice steps.</p></div>
  ${[['theme','World',themes[p.theme]],['hue','Robot',['Gold','Ice','Rose','Lime'][p.hue]],['voice','Speech',['Normal','Slow','Quick'][p.voice]],['sound','Adventure sounds',p.sound?'On':'Off'],['calm','Reduce motion',p.calm?'On':'Off'],['feedback','Daily task reactions',p.feedback?'On':'Off']].map(([a,b,c])=>btn(a,b+' · '+c,'wide')).join('')}${btn('sample','Hear BOLT')}${btn('gallery','My games →')}`)
 }
 let k=0,r,q,value,miss=0,help=false,passed=false,stamp
@@ -154,7 +162,7 @@ function puzzle(i,seed,level){
  case 7:{
  const m=i%2
  return number('Fly at '+a+' km per minute for '+b+' minutes. How many kilometers?',x,x+8,'Each minute adds '+a+' km. Count '+b+' equal jumps.',a+' × '+b+' = '+x+' km.',dots(b,a))}
- case 8:return number('The bridge deck must cover '+x+' square meters. It is '+a+' meters wide. Set its length in meters.',b,b+3,'Each row covers '+a+' squares. Count rows until you cover '+x+'.',a+' × '+b+' = '+x+' square meters.','')
+ case 8:return number('The bridge deck must cover '+x+' square meters. It is '+a+' meters wide. Draw rows down the grid or set the length in meters.',b,b+3,'Each row covers '+a+' squares. Count rows until you cover '+x+'.',a+' × '+b+' = '+x+' square meters.','')
  case 9:{
  const red=1+(seed+i)%7
  return choices('Spin the wheel. What is the chance of landing on coral on the next fair spin?',red+'/8',[red+'/8',((red+1)%8)+'/8',((red+3)%8)+'/8','8/8'],'Count coral slices out of eight equal slices. A previous spin does not change the wheel.',red+' coral slices out of 8 give '+red+'/8.',btn('spin','<span class="wheel" style="--angle:'+red*45+'deg"></span>Spin','turn')+'<b id="result"></b>')}
@@ -175,7 +183,7 @@ function start(){
 function meter(){
  const v=value??0
  if(k===0)return '<div class="tank" style="--fill:'+100*v/q.max+'%;--unit:'+100/q.count+'%"></div><small>'+v+' of '+q.max+' units · '+q.count+' equal sections</small>'
- if(k===2||k===8)return '<div class="blocks" style="--cols:'+q.answer/((2+(r.seed+r.n)%4))+'">'+repeat(v,()=>'<div>'+repeat(2+(r.seed+r.n*3)%5+r.level*2,()=>'<i></i>')+'</div>')+'</div><small>'+v+' '+(k===2?'floors':'meters long')+'</small>'
+ if(k===2||k===8)return '<div class="blocks">'+repeat(q.max,i=>'<div class="'+(i<v?'built':'empty')+'">'+repeat(2+(r.seed+r.n*3)%5+r.level*2,()=>'<i></i>')+'</div>')+'</div>'+(k===2?'<small>'+v+' floors</small>':'')
  if(k===6)return '<div class="scale" style="transform:rotate('+Math.sign(q.answer-v)*9+'deg)">◉ ━━━━━ ▲ ━━━━━ ◉</div>'
  if(k===7)return '<div class="track"><i style="left:'+90*v/q.max+'%">➤</i></div>'
  return ''
@@ -184,12 +192,20 @@ function draw(){
  const power=p.powers?.[k]
  const opts=q.opts?(r.power?[q.answer,q.opts.find(x=>x!==q.answer)].sort():q.opts):null
  const controls=opts?'<div class="options">'+opts.map(x=>btn('opt',esc(x),value===x?'selected':'')).join('')+'</div>':
- `<div id="model">${meter()}</div><div class="bar">${btn('minus','−')}<strong id="val">${value??0}</strong>${btn('plus','＋')}</div><input aria-label="Set answer" type="range" min="0" max="${q.max}" step="${q.step||1}" value="${value??0}">`
+ `<div id="model">${meter()}</div><div class="aqrow">${btn('minus','−')}<strong id="val">${value??0}</strong>${btn('plus','＋')}</div><input aria-label="Set answer" type="range" min="0" max="${q.max}" step="${q.step||1}" value="${value??0}">`
  show(places[k]+' · '+(r.n+(passed?0:1))+'/5',scene(k,r.n,passed)+
  `<div class="brief"><strong>${tasks[k]}</strong><p>${esc(q.prompt)}</p>${q.model}
  ${passed?'':controls}<div role="status" id="hint">${passed?'<b>✓ '+['Power restored','Bot repaired','Homes built','Circuit online','Vault open','Machine running','Shield cracked','Thrusters ready','Deck secure','Forecast complete'][k]+'!</b> '+esc(q.why):help?esc(q.hint):''}</div>
  ${passed?btn('next',r.n===5?'Collect reward →':'Continue →','gold wide'):btn('check','Check answer','gold wide')}
- <div class="bar">${btn('listen','Listen')}${passed?'':btn('hint','Show me')}${power&&!passed&&!r.power?btn('power',abilities[k]):''}</div></div>`)
+ <div class="aqrow">${btn('listen','Listen')}${passed?'':btn('hint','Show me')}${power&&!passed&&!r.power?btn('power',abilities[k]):''}</div></div>`)
+ if(!passed&&k===8){
+ const deck=$('#model',dlg)
+ deck.setAttribute('aria-label','Drag down to draw rows or use the slider')
+ deck.className='deck'
+ deck.onpointerdown=e=>{deck.setPointerCapture(e.pointerId);paint(e)}
+ deck.onpointermove=e=>{if(deck.hasPointerCapture(e.pointerId))paint(e)}
+ function paint(e){const rect=deck.getBoundingClientRect();adjust(Math.ceil((e.clientY-rect.top)*q.max/rect.height))}
+ }
  if(!passed&&k===5){
  const slot=$('.brief h2',dlg)
  slot.textContent=value||'x   □   '+(2+(r.seed+r.n*3)%5+r.level*2)
@@ -244,7 +260,7 @@ function action(e){
  case 'settings':settings();break
  case 'gallery':gallery();break
  case 'sample':say('Hi, I’m Bolt. Pick a mission and let’s get building!');break
- case 'hear':say($('.panel',box).innerText);break
+ case 'hear':say($('.aqbrief',box).innerText);break
  case 'go':sound();route[pick].b.click();break
  case 'plan':home.classList.remove('aq-fold');if(home.classList.contains('eqf-simple'))$('.eqf-plan',home)?.click();home.scrollIntoView();break
  case 'island':dlg.close();$('.island-entry')?.click();break
@@ -265,7 +281,8 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!id)return
  const t=route.find(z=>z.b===b)||(b.matches('[data-howto="home-go"]')?route.find(z=>!z.done):null)
  if(t||b.textContent.includes('NEXT TASK')){
- const next=t||route.slice(pick+1).find(z=>!z.done)
+ if(!t&&route[pick])route[pick].done=true
+ const next=t||route.find(z=>!z.done)
  live=next?.k??0;pick=next?route.indexOf(next):0;session=0;feedback='';misses=fast=0;previous=game(id)?.stats?.totalAnswered
  if(p.feedback)react(tasks[live],true);clearTimeout(idleTimer)
  }else if(b.closest('nav,.menu,.bottom-nav'))live=null
@@ -282,10 +299,13 @@ function poll(){
  if(n==null||n===previous)return
  const a=d.answers?.at(-1),last=previous;previous=n
  if(!a||last==null||last>=n)return
- if(a.correct)session++
+ if(a.correct){
+ session++
+ if(session%5===0){p.unlocks[live]=true;save()}
+ }
  misses=a.correct?0:misses+1
  fast=!a.correct&&a.timeMs>0&&a.timeMs<1300?fast+1:0
- feedback=a.correct?(session%5===0?'District online!':session%3===0?'Three charges!':'Nice work!'):fast>=2?'Slow down · tap BOLT':misses>=2?'Tap for a strategy':'Try a smaller step'
+ feedback=a.correct?(session%5===0?'District online!':['Building lit!','Circuit fixed!','Floor added!','Node linked!','Rune decoded!','Gear fitted!','Shield weakened!','Engine charged!','Span added!','Wheel powered!'][live]):fast>=2?'Slow down · tap BOLT':misses>=2?'Tap for a strategy':'Try a smaller step'
  track(true)
  clearTimeout(idleTimer)
  idleTimer=setTimeout(()=>{if(live!==null&&!home){feedback='Need a break?';track(true)}},90000)
