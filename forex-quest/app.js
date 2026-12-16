@@ -3,19 +3,178 @@ import {profileStore} from './profiles.js';
 import {optionPrice,backtest,series} from './advanced-engine.js';
 import {KEY,fresh,valid,mastery,record,grade,question,chooseSkill,desk,quoteAt,pnl,openTrade,advance,closeTrade,migrate,repairResult,variations,rng,scenarios,planScore,sessions,sessionAt,setClock,startDay,closeDay,dueCount,processScore,tierFor,titles} from './engine.js';
 import {worlds,skillNames,roadmap,sources} from './content.js';
+// Trading company. Each profile owns its firm and unlocks.
+let locationHQ, leaveHQ=()=>{};
+function headquarters(){
+ const player=players?.current(),id=player?.id??'guest';
+ if(locationHQ?.id!==id)locationHQ={id,x:234,y:178};
+ const pos=locationHQ,firm=state.firm??={},name=String(firm.name||'Harbor Capital');
+ const trades=state.journal.filter(t=>Number.isFinite(t.profit)),net=trades.reduce((a,b)=>a+b.profit,0);
+ const rep=state.lessons.length+2*passedCount()+state.reviewHistory.length+trades.filter(t=>t.plan>=3).length;
+ const perks=[['Window garden',1,'Add greenery beside the windows.'],['Market analyst',3,'Hire Kai to flag the next major event on your floor.'],['Executive suite',6,'Install a gold desk and a championship cup.']];
+ const owned=i=>firm['perk'+i]===true;
+ const budget=Math.max(0,rep+(Number.isSafeInteger(firm.archived)?firm.archived:0)-perks.reduce((n,[,cost],i)=>n+(owned(i)?cost:0),0));
+ const event=scenarios[sim.scenario].calendar.find(e=>e.impact==='high'&&e.step>sim.tick);
+ const next=upNext(),goal=sim.position?1:!state.loop.briefing&&next.tone==='asia'?0:!state.loop.desk?1:dueCards().length?3:5;
+ const spots=[[76,148,'Briefing','world'],[234,148,'Trade','desk'],[400,148,'My office','company'],[76,270,'Risk review','notebook'],[234,270,'Strategy','labs'],[400,270,'Ledger','report']];
+ const objective=sim.position?'Manage your open position':goal===0?next.title:goal===1?'Trade or observe all 12 quotes':goal===3?'Review your flagged answers':'Review the books and close the day';
+ shell(`<style>
+ #hq{max-width:1100px;margin:auto}#hq h1{font-size:clamp(20px,3vw,32px);margin:0;overflow-wrap:anywhere}
+ #hq .lineHQ{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:9px 0}
+ #hq .lineHQ small{display:block;color:#a9c4de;font-weight:800}
+ #hq .scene{position:relative;isolation:isolate;background:#142342;overflow:hidden;border-radius:16px;border:2px solid #35506e}
+ #hq canvas{display:block;width:100%;image-rendering:pixelated;cursor:crosshair}
+ #hq .station{position:absolute;transform:translate(-50%,-50%);font:bold clamp(11px,1.4vw,16px) system-ui;background:#101d34;color:white;border:1px solid #86bdde;border-radius:7px;white-space:nowrap;box-shadow:0 3px #080f20;padding:5px 10px}
+ #hq .station:before{content:"";position:absolute;inset:-9px}
+ #hq .station.target{color:#251933;background:#ffd26b;border-color:#fff3b2}
+ #hq .station:hover,#hq .station:focus{background:#68edd3;color:#071d35}
+ #hq .taskHQ{background:#1a304a;padding:10px 14px;border-radius:12px;border-left:4px solid var(--gold)}
+ #hq .btn{padding:7px 12px;font-size:14px;min-height:36px}
+ #board{width:min(94vw,490px);border:1px solid #416385;border-radius:20px;background:#11253b;color:white;padding:20px;max-height:88dvh}
+ #board::backdrop{background:#020b1acc}#board input{background:#09182b;border:1px solid #456280;padding:9px;color:white;border-radius:8px;width:100%}
+ #board article{border-top:1px solid #42607c;padding:10px 0}#board p{color:#c3d7eb;margin:6px 0}
+ @media(max-width:650px){#hq .station{padding:3px 6px}#hq .lineHQ{font-size:13px}#hq .taskHQ{padding:7px 9px}#hq .btn{font-size:13px;padding:6px 9px}}
+ </style><section id="hq"><div class="lineHQ"><div><small>DAY ${state.day.n}　/　${esc(player?.name??'Guest')} · FOUNDER</small><h1>${esc(name)}</h1></div><div><small>DESK BALANCE</small><strong class="up">${money(sim.balance,2)}</strong></div><div><small>FIRM POINTS</small><strong class="gold">${budget} ◆</strong></div></div>
+ <div class="lineHQ taskHQ"><div><small>YOUR NEXT MOVE · ${spots[goal][2].toUpperCase()}</small><b>${esc(objective)}</b></div><button id="goHQ" class="btn primary">Walk there →</button></div>
+ <div class="scene"><canvas width="480" height="288" aria-label="Walkable trading floor. Choose a station with the buttons or use arrow keys and Enter."></canvas>
+ ${spots.map(([x,y,label],i)=>`<button class="station ${goal===i?'target':''}" style="left:${x/4.8}%;top:${(y===148?72:196)/2.88}%" data-stop="${i}">${goal===i?'◆ ':''}${label}</button>`).join('')}</div>
+ <div class="lineHQ"><span class="small" id="hintHQ" aria-live="polite">Tap a desk to visit, or tap the floor to walk. Arrow keys + Enter also work.</span><button class="btn" data-nav="floor">Dashboard</button><button class="btn" id="manageHQ">Manage firm</button></div>
+ ${owned(1)?`<div class="panel"><b class="up">Kai · Analyst</b>　${event?esc(event.title)+' at step '+event.step+'. Check the spread before trading.':'No more high-impact releases on this tape.'}</div>`:''}
+ <dialog id="board"></dialog></section>`);
+ const board=$('#board');
+ function go(dest){board.close();window.scrollTo(0,0);session=null;message='';view=dest;if(dest==='world')world=currentWorld();render();}
+ function terminal(){
+ if(sim.position||sim.finished||observe){go('desk');return;}
+ const q=quoteAt(sim.tick,sim.scenario);
+ board.innerHTML=`<button class="btn" style="float:right" id="returnHQ">Back</button><small class="gold">JULES · HEAD TRADER</small><h2>${esc(name)} · EUR/USD</h2>
+ <p>Boss, we’re on step ${sim.tick} of 11. ${esc(scenarios[sim.scenario].description)}</p>
+ <article>What’s your call?<p>Buy if you think a euro will be worth more dollars. Sell if you think it will be worth fewer. Your trade starts behind by the gap between these prices.</p></article>
+ <button class="btn primary" data-order="buy">Buy · ${q.ask.toFixed(5)}</button> <button class="btn" data-order="sell">Sell · ${q.bid.toFixed(5)}</button>
+ <p>Pick a direction to prepare a practice ticket. Then set a stop and tell Ari what would prove you wrong.</p>
+ <button class="btn" id="watchHQ">Watch the market first</button>`;
+ if(!board.open)board.showModal();
+ $('#returnHQ').onclick=()=>board.close();
+ $('#watchHQ').onclick=()=>{observe=true;state.day.speed=0;go('desk');};
+ board.querySelectorAll('[data-order]').forEach(b=>b.onclick=()=>{go('desk');document.querySelector('input[name=side][value='+b.dataset.order+']').click();$('#trade').scrollIntoView({block:'start'});});
+ }
+ function panel(type){
+ const manage=type==='company';
+ board.innerHTML=`<button style="float:right" class="btn" id="backHQ">Back</button><small class="gold">FOUNDER’S OFFICE</small><h2>${manage?'Run your firm':'Company ledger'}</h2>
+ ${manage?`<form id="company"><label>Company name<input required maxlength="28" value="${esc(name)}"></label><button class="btn">Save name</button></form><h3>${budget} ◆ available</h3><p>Earn a point for a lesson, a cleared risk flag or a closed trade with a plan score of 3/4 or better. A licence earns two. Spend points here to grow your office.</p>
+ ${perks.map(([title,cost,desc],i)=>`<article><b>${title}</b><p>${desc}</p><button class="btn" data-buy="${i}" ${owned(i)||budget<cost?'disabled':''}>${owned(i)?'Installed ✓':'Unlock · '+cost+' ◆'}</button></article>`).join('')}`:
+ `<h3>${esc(name)} · ${money(net,2)} realized</h3><p>${trades.length} completed · last 100 journal entries across practice accounts. Each scenario starts with its own balance.</p>${trades.slice(-5).reverse().map(t=>`<article>Day ${Number(t.day)} · ${esc(t.side)} ${Number(t.units)} EUR · ${money(t.profit,2)}<p>${esc(t.why)} · Plan ${Number.isInteger(t.plan)?t.plan+'/4':'—'}</p></article>`).join('')||'<p>Visit Trade and close a position to see your first result.</p>'}<button class="btn" id="endHQ" ${sim.position?'disabled':''}>Close of day →</button>`}
+ <button id="tradeHQ" class="btn primary">${sim.position?'Resume position':'Trade from office'}</button>`;
+ if(!board.open)board.showModal();
+ $('#backHQ').onclick=()=>board.close();$('#tradeHQ').onclick=terminal;
+ if(!manage){$('#endHQ').onclick=()=>go('close');return;}
+ function updateFirm(patch){state.firm={...firm,...patch};save();board.close();render();$('#manageHQ').click();}
+ $('#company').onsubmit=e=>{e.preventDefault();const value=$('#company input').value.trim();if(value)updateFirm({name:value});};
+ board.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>updateFirm({['perk'+b.dataset.buy]:true}));
+ }
+ const canvas=$('#hq canvas'),c=canvas.getContext('2d'),keys=new Set(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let path=[],destination=-1,frame,prev=0,lastDraw=0;
+ function arrive(i){if(i<0)return;if(i===1){terminal();return;}const dest=spots[i][3];if(['company','report'].includes(dest))panel(dest);else if(i===0&&goal===0){next.go();window.scrollTo(0,0);render();}else go(dest);}
+ function walk(x,y,i=-1){
+ keys.clear();destination=i;path=[];
+ if(reduced){pos.x=x;pos.y=y;arrive(i);return;}
+ const aisle=a=>a<157?146:a<318?301:468;
+ if(pos.y>=263)path.push([aisle(pos.x),pos.y],[aisle(pos.x),178]);
+ else path.push([pos.x,178]);
+ if(y>=263)path.push([aisle(x),178],[aisle(x),y]);
+ else path.push([x,178]);
+ path.push([x,y]);
+ $('#hintHQ').textContent=i<0?'Walking…':'Walking to '+spots[i][2]+'…';
+ }
+ const visit=i=>walk(...spots[i].slice(0,2),i);
+ document.querySelectorAll("[data-stop]").forEach(b=>b.onclick=()=>visit(Number(b.dataset.stop)));
+ $('#goHQ').onclick=()=>visit(goal);$('#manageHQ').onclick=()=>{path=[];panel('company');};
+ canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*480/r.width,y=(e.clientY-r.top)*288/r.height;
+ const i=spots.findIndex(([a,b])=>Math.abs(a-x)<62&&y>b-77&&y<b+6);
+ if(i>=0)visit(i);else if(Math.abs(x-318)<14)walk(318,178);else walk(Math.min(462,Math.max(18,x)),y>216?270:Math.max(148,Math.min(199,y)));};
+ const dirs={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
+ const near=()=>spots.findIndex(([x,y])=>Math.hypot(x-pos.x,y-pos.y)<42);
+ function down(e){if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(Object.hasOwn(dirs,e.key)){e.preventDefault();path=[];keys.add(e.key);}
+ if(e.key==='Enter'&&!e.repeat&&!e.target.closest('button,a,input')&&near()>=0)arrive(near());}
+ const up=e=>keys.delete(e.key),blur=()=>keys.clear();
+ window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
+ leaveHQ=()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);leaveHQ=()=>{};};
+ const ink='#10192e',mint='#62f3c0',gold='#ffcb65',blue='#75d4ff';
+ function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h);}
+ function plant(x,y){box(x-6,y-9,12,10,'#be634b');box(x-8,y-11,16,4,'#ffbc78');for(let j=-2;j<=2;j++){box(x+j*4-2,y-25+Math.abs(j)*4,5,12-Math.abs(j),'#248775');box(x+j*4-2,y-29+Math.abs(j)*4,4,7,j<0?mint:'#4bb587');}}
+ function person(x,y,coat,skin,hair,step,t){
+ box(x-10,y-3,20,4,'#11203c99');const stride=step?Math.round(Math.sin(t/65)*2):0;
+ for(const k of [-1,1]){box(x+k*4-3,y-10,6,9+k*stride,ink);box(x+k*4-3,y-3+k*stride,6,3,'#070f21');}
+ y-=Math.abs(stride);box(x-8,y-20,16,12,ink);box(x-7,y-19,14,10,coat);box(x-3,y-19,6,6,'#eff6ff');box(x-1,y-17,2,8,gold);
+ for(const k of [-1,1]){box(x+k*9-2,y-18+k*stride,4,8,coat);box(x+k*9-2,y-11+k*stride,4,4,skin);}
+ box(x-8,y-32,16,13,hair);box(x-7,y-29,14,10,skin);box(x-5,y-20,10,2,skin);box(x-6,y-35,13,6,hair);box(x-9,y-31,7,6,hair);box(x+4,y-31,5,4,hair);
+ if(t%3200>150){box(x-4,y-25,2,3,ink);box(x+3,y-25,2,3,ink);}
+ box(x-1,y-21,3,1,'#974f48');
+ }
+ function screen(x,y,t,seed){box(x-3,y-7,6,7,ink);box(x-17,y-25,34,21,ink);box(x-15,y-23,30,16,'#163253');
+ for(let j=0;j<9;j++){const a=Math.sin((j+seed+Math.floor(t/850))*.84+seed)*3;box(x-13+j*3,y-18+a,2,5,Math.cos(j+seed)>0?'#ff818c':mint);}
+ box(x-14,y-22,9,1,blue);}
+ function table(x,y,i,t){
+ const boss=i===2&&owned(2),wood=boss?gold:i===2||i===5?'#e29764':'#85a5cc';
+ box(x-53,y-1,110,21,'#09183266');box(x-50,y,100,15,ink);box(x-47,y,94,12,i===2||i===5?'#76434b':'#364e76');
+ box(x-51,y-9,102,12,wood);box(x-51,y-10,102,2,'#ffecd5');box(x-51,y+2,102,3,'#172640');
+ for(let j=0;j<3;j++)box(x+27,y+5+j*3,14,1,wood);
+ if(i===0||i===3||i===5)person(x-27,y-3,i===0?'#b076ec':i===3?'#df6761':'#407caa',i===3?'#ffca96':'#bf7758',i===3?'#933f3b':ink,false,t+i*510);
+ else {box(x-10,y-21,20,16,ink);box(x-8,y-20,16,13,'#465983');}
+ screen(x+16,y-5,t,i);if(i===1||i===2||i===4)screen(x-20,y-5,t,8+i);
+ box(x-9,y-4,20,4,ink);box(x-7,y-3,16,1,'#a9bdd4');box(x+38,y-11,6,8,'#fef1dd');box(x+39,y-10,4,2,'#69402c');
+ if(boss){box(x-46,y-19,9,9,gold);box(x-43,y-12,3,7,gold);box(x-46,y-6,9,2,gold);}
+ }
+ function draw(t,moving){
+ const night=state.day.clock>=900;
+ for(let j=0;j<6;j++)box(0,j*12,480,12,(night?['#172048','#2d3061','#563f82','#96598c','#bf718b','#ff9e81']:['#486ac0','#7e91db','#acaced','#ffb9b0','#ffd79f','#ffe5bb'])[j]);
+ box(367,14,22,22,'#ffe5ae');box(364,18,28,14,'#ffe5ae');
+ for(let j=0;j<41;j++){const x=j*12,y=14+(j*37%33);box(x,y,13,55,'#545483');box(x+4,y-5,5,6,'#545483');}
+ for(let j=0;j<25;j++){const x=j*20,y=20+(j*73%37);box(x,y,18,48,'#26385f');box(x+3,y-3,12,4,'#26385f');if(j%4===0)box(x+8,y-15,2,13,ink);
+ for(let k=0;k<3;k++)for(let h=0;h<8;h++)if((k+j+h*3)%5)box(x+3+k*5,y+3+h*6,3,3,(j+k+h)%3?blue:gold);}
+ for(let x=0;x<480;x+=40){box(x,0,4,70,ink);box(x+4,0,2,70,'#31426a');}
+ box(0,64,480,224,ink);box(0,66,480,3,blue);
+ for(let y=74;y<288;y+=18)for(let x=0;x<480;x+=24)box(x,y,23,17,x>=320?'#795469':(x/24+(y-74)/18)%2?'#425982':'#40567c');
+ box(0,158,480,41,'#233c60');for(let y of [160,195])box(0,y,480,1,'#be9666');
+ for(let x=8;x<480;x+=16)box(x,177,4,2,'#41618a');
+ for(let [y,h] of [[70,80],[206,82]]){box(313,y,10,h,ink);box(315,y,5,h,'#73c9e9');box(316,y,2,h,'#d1f9ff');}
+ box(331,89,137,62,'#984955');box(333,91,133,58,'#e4a56a');box(335,93,129,54,'#813c50');
+ for(let x of [14,152,301,465])plant(x,137);
+ if(owned(0))for(let x of [15,142,177,288,343,462])plant(x,101);
+ if(owned(1))person(282,151,'#1e998b','#ffbc89','#77452f',false,t);
+ for(let i=0;i<3;i++)table(spots[i][0],121,i,t);
+ if(pos.y<239)avatar();
+ for(let i=3;i<6;i++)table(spots[i][0],244,i,t);
+ if(pos.y>=239)avatar();
+ function avatar(){const {x,y}=pos;box(x-12,y,24,2,mint);box(x-9,y+2,18,1,mint);person(x,y,'#1eb397','#d99368',ink,moving,t);const h=y-45+Math.round(Math.sin(t/260)*2);for(let k=0;k<4;k++)box(x-4+k,h+k*2,9-2*k,2,mint);}
+ }
+ function loop(t){
+ frame=requestAnimationFrame(loop);const delta=Math.min(50,t-prev)*.22;prev=t;
+ const moving=!!(path.length||keys.size);
+ if(path.length){const [x,y]=path[0],a=x-pos.x,b=y-pos.y,r=Math.hypot(a,b);
+ if(r<=delta){pos.x=x;pos.y=y;path.shift();if(!path.length){$('#hintHQ').textContent='Tap a desk to visit, or tap the floor to walk.';arrive(destination);return;}}
+ else{pos.x+=a*delta/r;pos.y+=b*delta/r;}}
+ for(const k of keys){const [dx,dy]=dirs[k],x=pos.x+dx*delta,y=pos.y+dy*delta;
+ if(x>=13&&x<=468&&y>=146&&y<=282&&!(Math.abs(x-318)<13&&(y<154||y>202))&&!spots.slice(3).some(([a])=>Math.abs(a-x)<60&&y>216&&y<263)){pos.x=x;pos.y=y;}
+ $('#hintHQ').textContent=near()>=0?'Press Enter · '+spots[near()][2]:'Walk to a desk and press Enter.';}
+ if(moving||t-lastDraw>100){draw(reduced?500:t,moving&&!reduced);lastDraw=t;}
+ }
+ draw(500,false);frame=requestAnimationFrame(loop);
+}
+
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let state=fresh(),warning='',view='floor',world=worlds[0],lesson=null,session=null,sim=desk(),message='',observe=false,ticker=null;
+let state=fresh(),warning='',view='hq',world=worlds[0],lesson=null,session=null,sim=desk(),message='',observe=false,ticker=null;
 try{const raw=localStorage.getItem(KEY);if(raw){const parsed=JSON.parse(raw);if(!valid(parsed))throw Error();state=migrate(parsed);}}catch{warning='Saved progress could not be read. You can practice now; export a backup before closing.';}
 let players=null;
 try{players=profileStore(localStorage,state);state=players.load();}catch{warning='Player profiles could not be loaded. Existing saved data has been kept; export any practice you do now.';}
 function save(){try{if(!players)throw Error();players.save(state);return true;}catch{warning='Progress could not be saved on this device. Use Export progress to keep a copy.';return false;}}
 function playerDialog(){
  const d=document.createElement('dialog');d.className='player-dialog';
- d.innerHTML=`<h2>Your player profile</h2><p>Keep your name and learning progress on this browser. Profiles are not password-protected and do not automatically sync between devices.</p><form id="rename-player"><label for="player-name">Your name</label><input id="player-name" maxlength="40" required autocomplete="nickname" value="${esc(players.current().name==='Guest'?'':players.current().name)}"><button class="btn primary">Save name</button></form><h3>Switch player</h3><div class="player-list">${players.list().map(p=>`<button class="btn" data-player="${esc(p.id)}" ${p.id===players.current().id?'disabled':''}>${esc(p.name)}${p.id===players.current().id?' · current':''}</button>`).join('')}</div><form id="new-player"><label for="new-player-name">New player name</label><input id="new-player-name" maxlength="40" required><button class="btn">Create separate profile</button></form><p class="small">Saving your name keeps your existing progress. A new profile starts a new expedition. Use Export progress on the floor for a backup; imports go into the current player.</p><p id="player-error" role="alert"></p><form method="dialog"><button class="btn subtle">Close</button></form>`;
+ d.innerHTML=`<h2>Your player profile</h2><p>Keep your name and learning progress on this browser. Profiles are not password-protected and do not automatically sync between devices.</p><form id="rename-player"><label for="player-name">Your name</label><input id="player-name" maxlength="40" required autocomplete="nickname" value="${esc(players.current().name==='Guest'?'':players.current().name)}"><button class="btn primary">Save name</button></form><h3>Switch player</h3><div class="player-list">${players.list().map(p=>`<button class="btn" data-player="${esc(p.id)}" ${p.id===players.current().id?'disabled':''}>${esc(p.name)}${p.id===players.current().id?' · current':''}</button>`).join('')}</div><form id="new-player"><label for="new-player-name">New player name</label><input id="new-player-name" maxlength="40" required><button class="btn">Create separate profile</button></form><p class="small">Saving your name keeps your existing progress. A new profile starts a new expedition. Use Export progress on the Dashboard for a backup; imports go into the current player.</p><p id="player-error" role="alert"></p><form method="dialog"><button class="btn subtle">Close</button></form>`;
  document.body.append(d);d.addEventListener('close',()=>d.remove());
  const act=fn=>{try{if(!save())throw Error(warning);fn();d.close();render();}catch(e){d.querySelector('#player-error').textContent=e.message;}};
  d.querySelector('#rename-player').onsubmit=e=>{e.preventDefault();act(()=>players.rename(d.querySelector('#player-name').value));};
- const change=fn=>act(()=>{fn();state=players.load();session=null;sim=desk(todayScenario(),account());research=pendingResearch();view='floor';message='';});
+ const change=fn=>act(()=>{fn();state=players.load();session=null;sim=desk(todayScenario(),account());research=pendingResearch();view='hq';message='';});
  d.querySelector('#new-player').onsubmit=e=>{e.preventDefault();change(()=>players.add(d.querySelector('#new-player-name').value));};
  d.querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>change(()=>players.switch(b.dataset.player)));
  d.showModal();
@@ -28,7 +187,7 @@ const hhmm=m=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padSta
 const clockPos=c=>{const i=sessions.findIndex(([,,to])=>c<to);if(i<0)return 100;const [,from,to]=sessions[i];return (i+Math.max(0,c-from)/(to-from))*100/3;};
 const speedLabel=s=>s===0?'⏸ paused':s===3?'▶▶ 3×':'▶ 1×';
 function strip(){const d=state.day,name=d.session==='closed'?'MARKET CLOSED':`${sessions.find(x=>x[0]===d.session)[3].toUpperCase()} SESSION`;return `<div class="clock" role="group" aria-label="Market clock, day ${d.n}"><div class="clock-head"><span>DAY ${d.n} · MARKET CLOCK</span><span class="clock-now s-${d.session}" id="clock-now">${name} · ${hhmm(d.clock)} · ${speedLabel(d.speed)}</span></div><div class="clock-bar" role="progressbar" aria-label="Market day progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(clockPos(d.clock))}" aria-valuetext="${name} ${hhmm(d.clock)}">${sessions.map(([id])=>`<i class="s-${id}"></i>`).join('')}<b style="left:${clockPos(d.clock).toFixed(1)}%"></b></div><div class="clock-legend">${sessions.map(([id,,,label,what])=>`<span class="s-${id}">${label} · ${what}</span>`).join('')}</div></div>`;}
-function shell(body,{chips:extra=''}={}){const due=dueCards().length;const unexplored=currentWorld().lessons.filter(l=>!state.lessons.includes(l.id)).length;const tabs=[['floor','◈','The floor'],["world","☼","Briefing",unexplored],['practice','⌁','Desk calls'],['desk','▥','Trading desk'],['labs','⚗','Strategy lab'],['notebook','⬡','Risk review',due],['close','◎','Close of day'],['licences','♛','Licences & league']];const who=players?.current().name??'Guest';$('#app').innerHTML=`<div class="shell"><aside><div class="brand"><b>⟠</b><div>FOREX QUEST<small>THE TRADING FLOOR</small></div></div><nav aria-label="Main navigation">${tabs.map(([id,icon,label,count])=>`<button data-nav="${id}" class="${view===id?'active':''}" ${view===id?'aria-current="page"':''}><span class="ico" aria-hidden="true">${icon}</span>${label}${count?`<span class="count" aria-label="${count} waiting">${count}</span>`:''}</button>`).join('')}</nav><div class="side-note"><b>${esc(who)}</b> · Day ${state.day.n}<br><button id="player-profile" ${players?'':'disabled'}>${who==='Guest'?'Add your name':'Player profiles'}</button><br><a href="../">← Back to Eng Quest</a></div></aside><main id="main" tabindex="-1"><div class="topbar">${strip()}${extra}<span class="sim-badge">● SIMULATION ONLY</span></div>${warning?`<div class="toast" role="status">${esc(warning)}</div>`:''}${body}<footer>Practice funds only · Progress stays in this browser · No broker connection<br>Learning scores measure practice, not readiness for profitable trading. <button class="link muted" data-nav="sources">Compliance</button></footer></main></div>`;$('#player-profile').onclick=playerDialog;document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{view=b.dataset.nav;if(view==='world')world=currentWorld();session=null;message='';render();});}
+function shell(body,{chips:extra=''}={}){const due=dueCards().length;const unexplored=currentWorld().lessons.filter(l=>!state.lessons.includes(l.id)).length;const tabs=[['hq','◈','Trading HQ'],['floor','▤','Dashboard'],["world","☼","Briefing",unexplored],['practice','⌁','Desk calls'],['desk','▥','Trading desk'],['labs','⚗','Strategy lab'],['notebook','⬡','Risk review',due],['close','◎','Close of day'],['licences','♛','Licences & league']];const who=players?.current().name??'Guest';$('#app').innerHTML=`<div class="shell"><aside><div class="brand"><b>⟠</b><div>FOREX QUEST<small>THE TRADING FLOOR</small></div></div><nav aria-label="Main navigation">${tabs.map(([id,icon,label,count])=>`<button data-nav="${id}" class="${view===id?'active':''}" ${view===id?'aria-current="page"':''}><span class="ico" aria-hidden="true">${icon}</span>${label}${count?`<span class="count" aria-label="${count} waiting">${count}</span>`:''}</button>`).join('')}</nav><div class="side-note"><b>${esc(who)}</b> · Day ${state.day.n}<br><button id="player-profile" ${players?'':'disabled'}>${who==='Guest'?'Add your name':'Player profiles'}</button><br><a href="../">← Back to Eng Quest</a></div></aside><main id="main" tabindex="-1"><div class="topbar">${strip()}${extra}<span class="sim-badge">● SIMULATION ONLY</span></div>${warning?`<div class="toast" role="status">${esc(warning)}</div>`:''}${body}<footer>Practice funds only · Progress stays in this browser · No broker connection<br>Learning scores measure practice, not readiness for profitable trading. <button class="link muted" data-nav="sources">Compliance</button></footer></main></div>`;$('#player-profile').onclick=playerDialog;document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{view=b.dataset.nav;if(view==='world')world=currentWorld();session=null;message='';render();});}
 let licTab='licences',leagueTab='process';
 // Desk league: local profiles compared on process. Reads loadAll(); never writes records.
 function leagueRows(){const me=players?.current().id,all=players?players.loadAll():[{id:'me',name:'Guest',progress:state}];return all.map(p=>{const s=p.id===me?state:p.progress,plans=s.plans??[],lic=Object.values(s.exams??{}).filter(e=>e.passed).length,trades=(s.journal??[]).filter(l=>Number.isFinite(l.profit)),sk=Object.keys(skillNames);return {id:p.id,name:p.name,me:p.id===me,title:tierFor(lic).title,lic,plan:plans.length?plans.reduce((t,x)=>t+x.score,0)/plans.length:null,streak:s.streak?.current??0,bp:(s.blueprints??[]).filter(b=>Number.isFinite(b.holdoutNet)).length,score:processScore(s),mastery:Math.round(sk.reduce((t,k)=>t+mastery(s.records[k]),0)/sk.length),ready:sk.filter(k=>mastery(s.records[k])>=70).length,trades:trades.length,net:trades.reduce((t,l)=>t+l.profit,0)};});}
@@ -104,7 +263,7 @@ function practice(){if(!session){const sk=Object.keys(skillNames),d=state.day;sh
  session.saved=true;save();}
  if(session.mode==='exam')note=session.passed?'World restored. Continue the expedition.':'Challenge not yet cleared. Review weak skills before trying a fresh set.';
  if(session.mode==='repair')note=session.repairNote;
- shell(`<div class="card"><div class="eyebrow">${session.mode==='exam'?'World challenge':session.mode==='repair'?'Repair run':session.mode==='lesson'?'Two on your own':'Conquer'} complete</div><h1>${session.correct} / ${session.queue.length}</h1><p>${note}</p><button class="btn primary" id="again">Back to the floor</button></div><div class="lesson-list">${session.answers.map(a=>`<div class="card"><strong>${a.correct?'✓':'↺'} ${esc(a.q.prompt)}</strong><p>Your answer: ${esc(a.q.choices?.[Number(a.raw)]??a.raw)}<br>Expected: ${esc(a.q.choices?.[a.q.answer]??a.q.answer)}</p><p>${esc(a.q.explanation)}</p></div>`).join('')}</div>`);$('#again').onclick=()=>{session=null;view='floor';render();};return;}
+ shell(`<div class="card"><div class="eyebrow">${session.mode==='exam'?'World challenge':session.mode==='repair'?'Repair run':session.mode==='lesson'?'Two on your own':'Conquer'} complete</div><h1>${session.correct} / ${session.queue.length}</h1><p>${note}</p><button class="btn primary" id="again">Back to the floor</button></div><div class="lesson-list">${session.answers.map(a=>`<div class="card"><strong>${a.correct?'✓':'↺'} ${esc(a.q.prompt)}</strong><p>Your answer: ${esc(a.q.choices?.[Number(a.raw)]??a.raw)}<br>Expected: ${esc(a.q.choices?.[a.q.answer]??a.q.answer)}</p><p>${esc(a.q.explanation)}</p></div>`).join('')}</div>`);$('#again').onclick=()=>{session=null;view='hq';render();};return;}
  const q=session.q,exam=session.mode==='exam',[name,role,c]=colleague(worldOf(q.skill)),d=state.day,r=session.result,n=session.queue?.length;
  const runLabel={exam:'LICENCE EXAM',conquer:'CONQUER RUN',repair:'REPAIR RUN',lesson:'TWO ON YOUR OWN',practice:'ADAPTIVE'}[session.mode];
  const shown=[...new Set([q.skill,...session.skills])].slice(0,6);
@@ -140,15 +299,21 @@ function deskScreen(){const q=quoteAt(sim.tick,sim.scenario),floating=pnl(sim.po
  :sim.position?`<section class="panel"><h2>Open position</h2><p>${sim.position.side.toUpperCase()} ${sim.position.units.toLocaleString()} EUR</p><p>Entry ${sim.position.entry.toFixed(5)}<br>Stop trigger ${sim.position.stop.toFixed(5)}<br>Unrealized P/L ${money(floating,2)}<br>Reserved margin ${money(sim.position.margin,2)}</p><p>${esc(sim.position.reason)}</p>${Number.isInteger(sim.position.plan)?`<p class="small">Ari approved this plan at ${sim.position.plan}/4. The score stays with the plan, whatever the outcome.</p>`:''}<button class="btn" id="close">Close at current quote</button></section>`
  :observe?`<section class="panel"><h2>Observing</h2><p>No exposure while you watch the tape. Stop observing to write a plan.</p></section>`
  :`<form id="trade" class="stack" novalidate><section class="panel ticket"><h2>Order ticket</h2><fieldset class="side-pick"><legend class="screen-reader">Direction</legend><label class="buy"><input type="radio" name="side" value="buy" checked><span>Buy EUR</span></label><label class="sell"><input type="radio" name="side" value="sell"><span>Sell EUR</span></label></fieldset><div class="pair"><label class="field">Units (EUR)<input id="units" type="number" min="1" step="1" value="10000" required inputmode="numeric"></label><label class="field">Stop (pips)<input id="stop" type="number" min="1" max="1000" step="any" value="20" required inputmode="decimal"></label></div><label class="field">Why enter · what invalidates it?<textarea id="reason" minlength="10" maxlength="500" required placeholder="State your hypothesis and uncertainty…"></textarea></label><label class="ack"><input type="checkbox" id="ack-cost"> <span id="cost-line"></span></label></section><section class="panel officer" aria-live="polite"><div id="officer"></div><div class="row"><button class="btn gold grow">Approve &amp; open ▸</button><button type="button" class="btn subtle" id="fix-size">Fix size</button></div><p class="small">Approval scores the <i>plan</i>, not the outcome. It feeds the league; it never feeds mastery. A legal trade always opens; “Fix size” is a suggestion.</p></section></form>`;
- shell(`<div class="desk-head"><div><div class="up-eyebrow">${sessionName} · STEP ${sim.tick} OF 11 · ${sc.name.toUpperCase()}</div><h1>EUR/USD desk</h1></div><div class="speed" role="group" aria-label="Desk clock">${[[0,'⏸','Pause'],[1,'▶ 1×','Play at 1×'],[3,'▶▶ 3×','Play at 3×']].map(([v,l,a])=>`<button data-speed="${v}" aria-label="${a}" aria-pressed="${d.speed===v}">${l}</button>`).join('')}<button id="advance" ${sim.finished?'disabled':''}>${sim.position?'Step ▸':'Observe next ▸'}</button>${sim.position||sim.finished?'':`<button id="observe" aria-pressed="${observe}">${observe?'Stop observing':'Observe only'}</button>`}</div><div class="chips"><div class="chip"><strong>${money(sim.balance,2)}</strong><span>BALANCE</span></div><div class="chip"><strong>${money(sim.balance+floating,2)}</strong><span>EQUITY</span></div><div class="chip"><strong class="gold">${money(sim.balance*.01)}</strong><span>1% RISK BUDGET</span></div></div></div>
+ shell(`<div class="desk-head"><div><div class="up-eyebrow">${sessionName} · STEP ${sim.tick} OF 11 · ${sc.name.toUpperCase()}</div><h1>EUR/USD desk</h1><button class="btn" data-nav="hq">← Trading HQ</button></div><div class="speed" role="group" aria-label="Desk clock">${[[0,'⏸','Pause'],[1,'▶ 1×','Play at 1×'],[3,'▶▶ 3×','Play at 3×']].map(([v,l,a])=>`<button data-speed="${v}" aria-label="${a}" aria-pressed="${d.speed===v}">${l}</button>`).join('')}<button id="advance" ${sim.finished?'disabled':''}>${sim.position?'Step ▸':'Observe next ▸'}</button>${sim.position||sim.finished?'':`<button id="observe" aria-pressed="${observe}">${observe?'Stop observing':'Observe only'}</button>`}</div><div class="chips"><div class="chip"><strong>${money(sim.balance,2)}</strong><span>BALANCE</span></div><div class="chip"><strong>${money(sim.balance+floating,2)}</strong><span>EQUITY</span></div><div class="chip"><strong class="gold">${money(sim.balance*.01)}</strong><span>1% RISK BUDGET</span></div></div></div>
  <div class="row scenario-row"><label class="field inline">Scenario<select id="scenario" ${sim.position?'disabled':''}>${Object.entries(scenarios).filter(([id])=>tier().scenarios.includes(id)).map(([id,x])=>`<option value="${id}" ${sim.scenario===id?'selected':''}>${x.name}</option>`).join('')}</select></label><p class="small">${sc.description} Manage a ${money(sim.balance)} practice account across 12 synthetic quotes. You can observe without trading. This repeatable teaching scenario is not a strategy backtest. The clock runs only while a position is open or you are observing; pause any time.</p></div>
  ${message?`<div class="toast" role="alert">${esc(message)}</div>`:''}<div class="desk"><div class="stack"><section class="chart-box">${chart()}<div class="quote"><div class="bid"><span>BID · SELL EUR</span><strong>${q.bid.toFixed(5)}</strong></div><div class="ask"><span>ASK · BUY EUR</span><strong>${q.ask.toFixed(5)}</strong></div><p class="small">Spread: ${spread.toFixed(1)} pips${ahead?` · widens to ${ahead.spreadPips} at the ${ahead.title.toLowerCase()}`:''}. No commission or overnight financing in this short scenario.</p></div></section><div class="desk-foot"><section class="panel"><h2 class="label">Desk call</h2><p class="news">Jules: “Spread is ${spread.toFixed(1)} pips now. Want a spread-cost call before you size?” <button class="link gold" id="desk-call">Take the call ▸</button></p></section><section class="panel"><h2 class="label">Journal · today</h2>${today.length?`<ul class="mini-journal">${today.slice(-3).reverse().map(l=>`<li>${esc(l.summary.split('. Plan:')[0])}</li>`).join('')}</ul>`:'<p class="news muted">No positions yet. Observation counts.</p>'}</section></div><p class="notice">Stops fill at the next available executable quote. A gap can exceed your planned loss.</p><details><summary>Scenario rules</summary><p class="small">EUR/USD, USD account, one position at a time. Initial margin = entry notional ÷ 20. Liquidation occurs at a quoted tick if equity ≤ 50% of reserved initial margin. Planned stop risk is capped at 1% of balance. These are illustrative rules, not universal broker requirements. No partial fills, intratick path, financing, or variable commissions are modeled. Spread widens during the scenario.</p></details></div><div class="stack">${right}</div></div><div class="section-head"><h2>Decision journal</h2><span class="small">Outcomes do not award mastery</span></div>${state.journal.length?state.journal.slice(-8).reverse().map(l=>`<div class="card" style="margin-bottom:12px"><p>${esc(l.summary)}</p></div>`).join(''):'<p>Closed positions and completed observation missions appear here.</p>'}`);
- $('#scenario').onchange=e=>{if(!tier().scenarios.includes(e.target.value))return;sim=desk(e.target.value,account());observe=false;message='';render();};$('#advance').onclick=()=>deskUpdate(advance);document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{state.day.speed=Number(b.dataset.speed);save();render();});if($('#observe'))$('#observe').onclick=()=>{observe=!observe;render();};if($('#close'))$('#close').onclick=()=>deskUpdate(x=>closeTrade(x));if($('#restart'))$('#restart').onclick=()=>{sim=desk(sim.scenario,account());observe=false;render();};
+ $('#scenario').onchange=e=>{if(!tier().scenarios.includes(e.target.value))return;sim=desk(e.target.value,account());observe=false;message='';render();};$('#advance').onclick=()=>deskUpdate(advance);document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{state.day.speed=Number(b.dataset.speed);save();
+ if(!$('#trade')){render();return;}
+ document.querySelectorAll('[data-speed]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn===b)));
+ const clock=$('.clock');if(clock)clock.outerHTML=strip();syncTicker();});if($('#observe'))$('#observe').onclick=()=>{observe=!observe;render();};if($('#close'))$('#close').onclick=()=>deskUpdate(x=>closeTrade(x));if($('#restart'))$('#restart').onclick=()=>{sim=desk(sim.scenario,account());observe=false;render();};
  $('#desk-call').onclick=()=>{start(['spread']);session.from='desk';render();};
  if($('#trade')){const refresh=()=>{const t=readTicket(),p=planScore(t,sim);$('#officer').innerHTML=officer(p);$('#cost-line').textContent=`Round trip at the current spread: ${money(p.cost,2)} (${p.spreadPips} pips). I’ve counted this cost.`;$('#fix-size').disabled=p.checks[2]||!p.suggestedUnits;return p;};refresh();$('#trade').addEventListener('input',refresh);
   $('#fix-size').onclick=()=>{const p=refresh();if(p.suggestedUnits){$('#units').value=p.suggestedUnits;refresh();$('#units').focus();}};
   $('#trade').onsubmit=e=>{e.preventDefault();const t=readTicket(),p=planScore(t,sim);try{const next=openTrade(sim,t);sim={...next,position:{...next.position,plan:p.score}};state.plans=[...(state.plans??[]),{at:Date.now(),day:state.day.n,score:p.score,checks:p.checks,tradeIndex:null}].slice(-200);save();message='';render();}catch(err){message=err.message;const banner=document.createElement('div');banner.className='toast';banner.setAttribute('role','alert');banner.textContent=message;$('#trade').querySelector('.toast')?.remove();$('#trade').prepend(banner);}};}}
-function deskUpdate(fn){const before=sim.logs.length;sim=fn(sim);const added=sim.logs.slice(before);if(sim.finished&&sim.logs.length===0)added.push({summary:'Observation mission completed without opening a position. No capital exposed.'});if(sim.finished){observe=false;state.loop.desk=true;}const start=state.journal.length;state.journal=[...state.journal,...added.map(l=>({...l,day:state.day.n}))].slice(-100);
+function deskUpdate(fn){const before=sim.logs.length;sim=fn(sim);const added=sim.logs.slice(before);if(sim.finished&&sim.logs.length===0)added.push({summary:'Observation mission completed without opening a position. No capital exposed.'});if(sim.finished){observe=false;state.loop.desk=true;}const start=state.journal.length;
+ const expired=state.journal.slice(0,Math.max(0,start+added.length-100)).filter(t=>Number.isFinite(t.profit)&&t.plan>=3).length;
+ if(expired)state.firm={...state.firm,archived:(Number.isSafeInteger(state.firm?.archived)?state.firm.archived:0)+expired};
+ state.journal=[...state.journal,...added.map(l=>({...l,day:state.day.n}))].slice(-100);
  // Link each closed trade back to the plan Ari scored when it opened.
  added.forEach((l,i)=>{if(!Number.isInteger(l.plan))return;const plan=[...(state.plans??[])].reverse().find(p=>p.tradeIndex===null&&p.day===state.day.n);if(plan)plan.tradeIndex=Math.min(start+i,state.journal.length-1);});
  state=setClock(state,480+sim.tick*35);save();message='';render();}
@@ -169,9 +334,9 @@ function closeScreen(){if(!state.loop.close||state.day.session!=='closed'){state
  <section class="panel"><h2 class="label">Day ${n} scorecard</h2><div class="scorecard">${[[avgPlan,'avg plan quality','gold'],[`${cleared}/${cleared+due}`,'review cards cleared','up'],[state.streak.current,'day streak','newyork'],[state.lessons.length-(state.snapshot.lessons??0),'lessons explored','asia'],[(state.blueprints??[]).filter(b=>b.frozenDay===n).length,'blueprints frozen','muted'],[processScore(state),'process score','mint']].map(([v,t,c])=>`<div><strong class="${c}">${v}</strong><span>${t}</span></div>`).join('')}</div></section>
  <section class="up-next tone-gold grow"><div class="up-eyebrow">TOMORROW · DAY ${n+1}</div><h1>${ready?`${w.title} licence exam is open`:`Tomorrow’s tape: ${nextSc.name}`}</h1><p>${ready?`All ${w.skills.length} skills ≥ 70%. ${w.id==='capstone'?54:12} questions, explanations at the end, 80% to pass. ${unlockLine(w)}`:`${nextSc.description} ${nextSc.calendar.filter(e=>e.impact==='high').map(e=>`${e.title} at step ${e.step}.`).join(' ')}`}</p><div class="row"><button class="btn gold" id="start-day">Start Day ${n+1} ▸</button><button class="link muted" id="export">Export progress</button><label class="link muted" for="import">Import</label><input type="file" id="import" accept="application/json" class="screen-reader"><button class="link muted" id="switch-player">Switch player</button></div></section></div></div>`);
  document.querySelectorAll('[data-reflect]').forEach(b=>b.onclick=()=>{const l=state.journal[Number(b.dataset.reflect)];l.reflection=l.reflection===b.dataset.value?undefined:b.dataset.value;if(!l.reflection)delete l.reflection;save();render();});
- $('#start-day').onclick=()=>{state=startDay(state,Date.now());sim=desk(todayScenario(),account());observe=false;session=null;save();view='floor';render();};$('#switch-player').onclick=()=>players?playerDialog():null;wireBackup();}
+ $('#start-day').onclick=()=>{state=startDay(state,Date.now());sim=desk(todayScenario(),account());observe=false;session=null;save();view='hq';render();};$('#switch-player').onclick=()=>players?playerDialog():null;wireBackup();}
 function guide(){shell(`<div class="eyebrow">Compliance / Field guide · Evidence before confidence</div><h1>Know what a model can tell you.</h1><section class="card lesson"><h2>Three categories of knowledge</h2><p><strong>Mechanics:</strong> quote conventions and calculations can have definite answers.</p><p><strong>Models:</strong> parity and option pricing depend on assumptions. A forward price is not automatically a forecast of the future spot rate.</p><p><strong>Hypotheses:</strong> chart patterns, carry rules, and predictive indicators require tests against costs and unseen data. An institutional story is not proof of an edge.</p><h2>Corrections carried into this curriculum</h2><p>Uncovered currency positions retain FX risk. Covered parity deviations reflect funding and balance-sheet frictions. Carry positions are difficult to measure. VPIN’s predictive claims are disputed. A profitable backtest may be overfit.</p><h2>Offline play</h2><p>After the first successful online load caches the game, it can open offline on this browser. Add this page to your home screen using your browser’s install or share menu. External reference links still need internet. Export progress to move it between devices.</p><h2>Reference shelf</h2>${sources.map(([t,u])=>`<p><a href="${u}" target="_blank" rel="noopener noreferrer">${t} ↗</a></p>`).join('')}<p class="small">Sources reviewed September 2026. Foundation exercises and scenarios are original teaching examples, not live prices. All twelve worlds include lessons and assessments. Research labs are simplified educational tools, not production pricing or execution systems.</p></section>`);}
-function render(){if(view==='desk'&&!sim.position&&!sim.logs.length&&sim.tick===0&&sim.balance!==account())sim=desk(sim.scenario,account());if(view==='desk'&&state.day.clock<480){state=setClock(state,480);save();}if(view==='notebook'&&state.day.clock<900){state=setClock(state,900);save();}({floor,close:closeScreen,licences,world:worldScreen,lesson:lessonScreen,practice,notebook,desk:deskScreen,labs:labsScreen,sources:guide}[view]??floor)();syncTicker();}
+function render(){leaveHQ();if(view==='desk'&&!sim.position&&!sim.logs.length&&sim.tick===0&&sim.balance!==account())sim=desk(sim.scenario,account());if(view==='desk'&&state.day.clock<480){state=setClock(state,480);save();}if(view==='notebook'&&state.day.clock<900){state=setClock(state,900);save();}({hq:headquarters,floor,close:closeScreen,licences,world:worldScreen,lesson:lessonScreen,practice,notebook,desk:deskScreen,labs:labsScreen,sources:guide}[view]??floor)();syncTicker();}
 let lab='research',labResult=null,research={seed:123,current:null};
 // Blueprints persist in state; a frozen blueprint whose holdout is still hidden resumes after reload.
 const pendingResearch=()=>{const i=(state.blueprints??[]).findLastIndex(b=>b.holdoutNet===null);return i<0?{seed:Date.now()>>>0,current:null}:{seed:state.blueprints[i].seed,current:i};};
