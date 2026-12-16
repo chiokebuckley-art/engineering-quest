@@ -1,3 +1,6 @@
+import {cityView} from './city.js';
+const districts=['West End','East Bay','North Park'];
+const branchCosts=[2,4,7];
 import {startUpdates} from './updates.js';
 import {profileStore} from './profiles.js';
 import {optionPrice,backtest,series} from './advanced-engine.js';
@@ -7,13 +10,15 @@ import {worlds,skillNames,roadmap,sources} from './content.js';
 let locationHQ, leaveHQ=()=>{};
 function headquarters(){
  const player=players?.current(),id=player?.id??'guest';
- if(locationHQ?.id!==id)locationHQ={id,x:234,y:178};
+ if(locationHQ?.id!==id)locationHQ={id,x:195,y:178};
  const pos=locationHQ,firm=state.firm??={},name=String(firm.name||'Harbor Capital');
  const trades=state.journal.filter(t=>Number.isFinite(t.profit)),net=trades.reduce((a,b)=>a+b.profit,0);
  const rep=state.lessons.length+2*passedCount()+state.reviewHistory.length+trades.filter(t=>t.plan>=3).length;
  const perks=[['Window garden',1,'Add greenery beside the windows.'],['Market analyst',3,'Hire Kai to flag the next major event on your floor.'],['Executive suite',6,'Install a gold desk and a championship cup.']];
  const owned=i=>firm['perk'+i]===true;
- const budget=Math.max(0,rep+(Number.isSafeInteger(firm.archived)?firm.archived:0)-perks.reduce((n,[,cost],i)=>n+(owned(i)?cost:0),0));
+ const branches=districts.map((_,i)=>firm['branch'+i]===true);
+ const rent=branches.reduce((n,b,i)=>n+(b?i+1:0),0);
+ const budget=Math.max(0,rep+(Number.isSafeInteger(firm.income)?firm.income:0)-branchCosts.reduce((n,c,i)=>n+(branches[i]?c:0),0)+(Number.isSafeInteger(firm.archived)?firm.archived:0)-perks.reduce((n,[,cost],i)=>n+(owned(i)?cost:0),0));
  const event=scenarios[sim.scenario].calendar.find(e=>e.impact==='high'&&e.step>sim.tick);
  const next=upNext(),goal=sim.position?1:!state.loop.briefing&&next.tone==='asia'?0:!state.loop.desk?1:dueCards().length?3:5;
  const spots=[[76,148,'Briefing','world'],[234,148,'Trade','desk'],[400,148,'My office','company'],[76,270,'Risk review','notebook'],[234,270,'Strategy','labs'],[400,270,'Ledger','report']];
@@ -23,6 +28,11 @@ function headquarters(){
  #hq .lineHQ{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:9px 0}
  #hq .lineHQ small{display:block;color:#a9c4de;font-weight:800}
  #hq .scene{position:relative;isolation:isolate;background:#142342;overflow:hidden;border-radius:16px;border:2px solid #35506e}
+ #camHQ:not([hidden]){display:flex;align-items:center;gap:5px;margin:6px 0;flex-wrap:wrap}
+ #camHQ button,#expandHQ{border-radius:8px;border:1px solid #375879;background:#203859;color:#f1f9ff;min-height:36px;padding:3px 10px;font-weight:800}
+ #camHQ button:first-child,#expandHQ{background:#64e8c4;color:#092b37}
+ #hq .scene canvas.world{aspect-ratio:1.65;height:auto}
+ @media(max-width:680px){#hq .scene canvas.world{aspect-ratio:1/1.04}#camHQ button{padding:3px 8px;font-size:13px}#hq .scene .station{font-size:10px;padding:4px}#hq .scene .station:before{inset:-4px}}
  #hq canvas{display:block;width:100%;image-rendering:pixelated;cursor:crosshair}
  #hq .station{position:absolute;transform:translate(-50%,-50%);font:bold clamp(11px,1.4vw,16px) system-ui;background:#101d34;color:white;border:1px solid #86bdde;border-radius:7px;white-space:nowrap;box-shadow:0 3px #080f20;padding:5px 10px}
  #hq .station:before{content:"";position:absolute;inset:-9px}
@@ -36,9 +46,10 @@ function headquarters(){
  @media(max-width:650px){#hq .station{padding:3px 6px}#hq .lineHQ{font-size:13px}#hq .taskHQ{padding:7px 9px}#hq .btn{font-size:13px;padding:6px 9px}}
  </style><section id="hq"><div class="lineHQ"><div><small>DAY ${state.day.n}　/　${esc(player?.name??'Guest')} · FOUNDER</small><h1>${esc(name)}</h1></div><div><small>DESK BALANCE</small><strong class="up">${money(sim.balance,2)}</strong></div><div><small>FIRM POINTS</small><strong class="gold">${budget} ◆</strong></div></div>
  <div class="lineHQ taskHQ"><div><small>YOUR NEXT MOVE · ${spots[goal][2].toUpperCase()}</small><b>${esc(objective)}</b></div><button id="goHQ" class="btn primary">Walk there →</button></div>
- <div class="scene"><canvas width="480" height="288" aria-label="Walkable trading floor. Choose a station with the buttons or use arrow keys and Enter."></canvas>
+ <div id="camHQ" hidden><button data-cam="city">City map</button><button data-cam="left" aria-label="Rotate left">↶</button><button data-cam="right" aria-label="Rotate right">↷</button><button data-cam="out" aria-label="Zoom out">−</button><button data-cam="in" aria-label="Zoom in">+</button><button data-cam="follow">Follow</button><button data-cam="home">Reset</button></div>
+ <div class="scene">${districts.map((d,i)=>`<button hidden class="station ${branches[i]?'':'target'}" data-site="${i}">${d} · ${branches[i]?'✓':branchCosts[i]+' ◆'}</button>`).join('')}<canvas width="480" height="288" aria-label="Walkable trading floor. Choose a station with the buttons or use arrow keys and Enter."></canvas>
  ${spots.map(([x,y,label],i)=>`<button class="station ${goal===i?'target':''}" style="left:${x/4.8}%;top:${(y===148?72:196)/2.88}%" data-stop="${i}">${goal===i?'◆ ':''}${label}</button>`).join('')}</div>
- <div class="lineHQ"><span class="small" id="hintHQ" aria-live="polite">Tap a desk to visit, or tap the floor to walk. Arrow keys + Enter also work.</span><button class="btn" data-nav="floor">Dashboard</button><button class="btn" id="manageHQ">Manage firm</button></div>
+ <div class="lineHQ"><span class="small" id="hintHQ" aria-live="polite">Tap a desk to visit, or tap the floor to walk. Arrow keys + Enter also work.</span><button id="expandHQ">Branches · ${branches.filter(Boolean).length}/3　+${rent} ◆/day</button><button class="btn" data-nav="floor">Dashboard</button><button class="btn" id="manageHQ">Manage firm</button></div>
  ${owned(1)?`<div class="panel"><b class="up">Kai · Analyst</b>　${event?esc(event.title)+' at step '+event.step+'. Check the spread before trading.':'No more high-impact releases on this tape.'}</div>`:''}
  <dialog id="board"></dialog></section>`);
  const board=$('#board');
@@ -71,12 +82,25 @@ function headquarters(){
  $('#company').onsubmit=e=>{e.preventDefault();const value=$('#company input').value.trim();if(value)updateFirm({name:value});};
  board.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>updateFirm({['perk'+b.dataset.buy]:true}));
  }
- const canvas=$('#hq canvas'),c=canvas.getContext('2d'),keys=new Set(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function openCity(index=0){
+ path=[];keys.clear();
+ board.innerHTML=`<button class="btn" style="float:right" id="exitCity">Back</button><small class="gold">CITY DEVELOPMENT · ${budget} ◆</small><h2>Grow ${esc(name)}</h2><p>Open an office to earn firm points each time you complete all 12 quotes and start a new day. Watching the whole market counts too.</p>
+ ${districts.map((d,i)=>`<article><b>${index===i?'◆ ':''}${d}</b><p>Earn ${i+1} ◆ per completed day.</p><button class="btn" data-lease="${i}" ${branches[i]||budget<branchCosts[i]?'disabled':''}>${branches[i]?'Operating ✓':'Open for '+branchCosts[i]+' ◆'}</button></article>`).join('')}`;
+ board.showModal();$('#exitCity').onclick=()=>board.close();
+ board.querySelectorAll('[data-lease]').forEach(b=>b.onclick=()=>{state.firm={...firm,['branch'+b.dataset.lease]:true};save();board.close();render();});
+ }
+ $('#expandHQ').onclick=()=>openCity();
+ const canvas=$('#hq canvas'),keys=new Set(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let path=[],destination=-1,frame,prev=0,lastDraw=0;
+ const world3=cityView(canvas,{pos,spots,owned,branches,night:state.day.clock>=900,name,visit:i=>visit(i),walk,reduced,openCity});
+ const c=world3?null:canvas.getContext('2d');
+ const help=world3?'Drag to rotate · Tap a desk to visit · Follow zooms in on your trader.':'Tap a desk to visit, or tap the floor to walk.';
+ $('#hintHQ').textContent=help;
+ if(world3)canvas.classList.add('world');
  function arrive(i){if(i<0)return;if(i===1){terminal();return;}const dest=spots[i][3];if(['company','report'].includes(dest))panel(dest);else if(i===0&&goal===0){next.go();window.scrollTo(0,0);render();}else go(dest);}
  function walk(x,y,i=-1){
  keys.clear();destination=i;path=[];
- if(reduced){pos.x=x;pos.y=y;arrive(i);return;}
+ if(reduced){pos.x=x;pos.y=y;draw(500,false);arrive(i);return;}
  const aisle=a=>a<157?146:a<318?301:468;
  if(pos.y>=263)path.push([aisle(pos.x),pos.y],[aisle(pos.x),178]);
  else path.push([pos.x,178]);
@@ -85,20 +109,20 @@ function headquarters(){
  path.push([x,y]);
  $('#hintHQ').textContent=i<0?'Walking…':'Walking to '+spots[i][2]+'…';
  }
- const visit=i=>walk(...spots[i].slice(0,2),i);
+ const visit=i=>{world3?.exitMap();walk(...spots[i].slice(0,2),i);};
  document.querySelectorAll("[data-stop]").forEach(b=>b.onclick=()=>visit(Number(b.dataset.stop)));
  $('#goHQ').onclick=()=>visit(goal);$('#manageHQ').onclick=()=>{path=[];panel('company');};
- canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*480/r.width,y=(e.clientY-r.top)*288/r.height;
+ if(!world3)canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*480/r.width,y=(e.clientY-r.top)*288/r.height;
  const i=spots.findIndex(([a,b])=>Math.abs(a-x)<62&&y>b-77&&y<b+6);
  if(i>=0)visit(i);else if(Math.abs(x-318)<14)walk(318,178);else walk(Math.min(462,Math.max(18,x)),y>216?270:Math.max(148,Math.min(199,y)));};
  const dirs={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- const near=()=>spots.findIndex(([x,y])=>Math.hypot(x-pos.x,y-pos.y)<42);
+ const near=()=>spots.findIndex(([x,y])=>Math.hypot(x-pos.x,y-pos.y)<54);
  function down(e){if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return;
  if(Object.hasOwn(dirs,e.key)){e.preventDefault();path=[];keys.add(e.key);}
  if(e.key==='Enter'&&!e.repeat&&!e.target.closest('button,a,input')&&near()>=0){e.preventDefault();arrive(near());}}
  const up=e=>keys.delete(e.key),blur=()=>keys.clear();
  window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
- leaveHQ=()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);leaveHQ=()=>{};};
+ leaveHQ=()=>{cancelAnimationFrame(frame);world3?.dispose();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);leaveHQ=()=>{};};
  const ink='#10192e',mint='#62f3c0',gold='#ffcb65',blue='#75d4ff';
  function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h);}
  function plant(x,y){box(x-6,y-9,12,10,'#be634b');box(x-8,y-11,16,4,'#ffbc78');for(let j=-2;j<=2;j++){box(x+j*4-2,y-25+Math.abs(j)*4,5,12-Math.abs(j),'#248775');box(x+j*4-2,y-29+Math.abs(j)*4,4,7,j<0?mint:'#4bb587');}}
@@ -125,7 +149,7 @@ function headquarters(){
  box(x-9,y-4,20,4,ink);box(x-7,y-3,16,1,'#a9bdd4');box(x+38,y-11,6,8,'#fef1dd');box(x+39,y-10,4,2,'#69402c');
  if(boss){box(x-46,y-19,9,9,gold);box(x-43,y-12,3,7,gold);box(x-46,y-6,9,2,gold);}
  }
- function draw(t,moving){
+ function draw(t,moving){if(world3)return world3.frame(t,moving);
  const night=state.day.clock>=900;
  for(let j=0;j<6;j++)box(0,j*12,480,12,(night?['#172048','#2d3061','#563f82','#96598c','#bf718b','#ff9e81']:['#486ac0','#7e91db','#acaced','#ffb9b0','#ffd79f','#ffe5bb'])[j]);
  box(367,14,22,22,'#ffe5ae');box(364,18,28,14,'#ffe5ae');
@@ -149,15 +173,16 @@ function headquarters(){
  function avatar(){const {x,y}=pos;box(x-12,y,24,2,mint);box(x-9,y+2,18,1,mint);person(x,y,'#1eb397','#d99368',ink,moving,t);const h=y-45+Math.round(Math.sin(t/260)*2);for(let k=0;k<4;k++)box(x-4+k,h+k*2,9-2*k,2,mint);}
  }
  function loop(t){
- frame=requestAnimationFrame(loop);const delta=Math.min(50,t-prev)*.22;prev=t;
+ frame=requestAnimationFrame(loop);const delta=Math.min(100,t-prev)*.25;prev=t;
  const moving=!!(path.length||keys.size);
  if(path.length){const [x,y]=path[0],a=x-pos.x,b=y-pos.y,r=Math.hypot(a,b);
- if(r<=delta){pos.x=x;pos.y=y;path.shift();if(!path.length){$('#hintHQ').textContent='Tap a desk to visit, or tap the floor to walk.';arrive(destination);return;}}
+ if(r<=delta){pos.x=x;pos.y=y;path.shift();if(!path.length){draw(reduced?500:t,false);$('#hintHQ').textContent=help;arrive(destination);return;}}
  else{pos.x+=a*delta/r;pos.y+=b*delta/r;}}
- for(const k of keys){const [dx,dy]=dirs[k],x=pos.x+dx*delta,y=pos.y+dy*delta;
- if(x>=13&&x<=468&&y>=146&&y<=282&&!(Math.abs(x-318)<13&&(y<154||y>202))&&!spots.slice(3).some(([a])=>Math.abs(a-x)<60&&y>216&&y<263)){pos.x=x;pos.y=y;}
+ for(const k of keys){const [dx,dy]=world3?world3.direction(...dirs[k]):dirs[k],x=pos.x+dx*delta,y=pos.y+dy*delta;
+ const free=(u,v)=>u>=13&&u<=468&&v>=146&&v<=282&&!(Math.abs(u-318)<13&&(v<154||v>202))&&!spots.slice(3).some(([a])=>Math.abs(a-u)<60&&v>207&&v<263);
+ if(free(x,pos.y))pos.x=x;if(free(pos.x,y))pos.y=y;
  $('#hintHQ').textContent=near()>=0?'Press Enter · '+spots[near()][2]:'Walk to a desk and press Enter.';}
- if(moving||t-lastDraw>100){draw(reduced?500:t,moving&&!reduced);lastDraw=t;}
+ if(moving||world3?.needs()||t-lastDraw>85){draw(reduced?500:t,moving&&!reduced);lastDraw=t;}
  }
  draw(500,false);frame=requestAnimationFrame(loop);
 }
@@ -334,7 +359,8 @@ function closeScreen(){if(!state.loop.close||state.day.session!=='closed'){state
  <section class="panel"><h2 class="label">Day ${n} scorecard</h2><div class="scorecard">${[[avgPlan,'avg plan quality','gold'],[`${cleared}/${cleared+due}`,'review cards cleared','up'],[state.streak.current,'day streak','newyork'],[state.lessons.length-(state.snapshot.lessons??0),'lessons explored','asia'],[(state.blueprints??[]).filter(b=>b.frozenDay===n).length,'blueprints frozen','muted'],[processScore(state),'process score','mint']].map(([v,t,c])=>`<div><strong class="${c}">${v}</strong><span>${t}</span></div>`).join('')}</div></section>
  <section class="up-next tone-gold grow"><div class="up-eyebrow">TOMORROW · DAY ${n+1}</div><h1>${ready?`${w.title} licence exam is open`:`Tomorrow’s tape: ${nextSc.name}`}</h1><p>${ready?`All ${w.skills.length} skills ≥ 70%. ${w.id==='capstone'?54:12} questions, explanations at the end, 80% to pass. ${unlockLine(w)}`:`${nextSc.description} ${nextSc.calendar.filter(e=>e.impact==='high').map(e=>`${e.title} at step ${e.step}.`).join(' ')}`}</p><div class="row"><button class="btn gold" id="start-day">Start Day ${n+1} ▸</button><button class="link muted" id="export">Export progress</button><label class="link muted" for="import">Import</label><input type="file" id="import" accept="application/json" class="screen-reader"><button class="link muted" id="switch-player">Switch player</button></div></section></div></div>`);
  document.querySelectorAll('[data-reflect]').forEach(b=>b.onclick=()=>{const l=state.journal[Number(b.dataset.reflect)];l.reflection=l.reflection===b.dataset.value?undefined:b.dataset.value;if(!l.reflection)delete l.reflection;save();render();});
- $('#start-day').onclick=()=>{state=startDay(state,Date.now());sim=desk(todayScenario(),account());observe=false;session=null;save();view='hq';render();};$('#switch-player').onclick=()=>players?playerDialog():null;wireBackup();}
+ $('#start-day').onclick=()=>{if(state.loop.desk&&state.firm){const f=state.firm;f.income=(Number.isSafeInteger(f.income)?f.income:0)+districts.reduce((n,_,i)=>n+(f['branch'+i]===true?i+1:0),0);}
+ state=startDay(state,Date.now());sim=desk(todayScenario(),account());observe=false;session=null;save();view='hq';render();};$('#switch-player').onclick=()=>players?playerDialog():null;wireBackup();}
 function guide(){shell(`<div class="eyebrow">Compliance / Field guide · Evidence before confidence</div><h1>Know what a model can tell you.</h1><section class="card lesson"><h2>Three categories of knowledge</h2><p><strong>Mechanics:</strong> quote conventions and calculations can have definite answers.</p><p><strong>Models:</strong> parity and option pricing depend on assumptions. A forward price is not automatically a forecast of the future spot rate.</p><p><strong>Hypotheses:</strong> chart patterns, carry rules, and predictive indicators require tests against costs and unseen data. An institutional story is not proof of an edge.</p><h2>Corrections carried into this curriculum</h2><p>Uncovered currency positions retain FX risk. Covered parity deviations reflect funding and balance-sheet frictions. Carry positions are difficult to measure. VPIN’s predictive claims are disputed. A profitable backtest may be overfit.</p><h2>Offline play</h2><p>After the first successful online load caches the game, it can open offline on this browser. Add this page to your home screen using your browser’s install or share menu. External reference links still need internet. Export progress to move it between devices.</p><h2>Reference shelf</h2>${sources.map(([t,u])=>`<p><a href="${u}" target="_blank" rel="noopener noreferrer">${t} ↗</a></p>`).join('')}<p class="small">Sources reviewed September 2026. Foundation exercises and scenarios are original teaching examples, not live prices. All twelve worlds include lessons and assessments. Research labs are simplified educational tools, not production pricing or execution systems.</p></section>`);}
 function render(){leaveHQ();if(view==='desk'&&!sim.position&&!sim.logs.length&&sim.tick===0&&sim.balance!==account())sim=desk(sim.scenario,account());if(view==='desk'&&state.day.clock<480){state=setClock(state,480);save();}if(view==='notebook'&&state.day.clock<900){state=setClock(state,900);save();}({hq:headquarters,floor,close:closeScreen,licences,world:worldScreen,lesson:lessonScreen,practice,notebook,desk:deskScreen,labs:labsScreen,sources:guide}[view]??floor)();syncTicker();}
 let lab='research',labResult=null,research={seed:123,current:null};
