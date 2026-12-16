@@ -23,6 +23,14 @@ const dynamicText=el=>{
 function modelFor(text,expression,base){
  const s=plain(text).replace(/[−–]/g,'-'),x=plain(expression||s).replace(/[−–]/g,'-')
  let m
+ if((m=x.match(/^(\d{1,2}|\?)\s*[x×*]\s*(\d{1,2}|\?)\s*=\s*(\d{1,3})\s*$/))&&((m[1]==='?')!==(m[2]==='?'))){
+  const rows=m[1]==='?',known=Number(rows?m[2]:m[1]),total=+m[3]
+  if(known>=1&&known<=12&&total>0&&total<=known*12)return {k:2,type:'missing',rows,known,total,max:12,caption:rows?'Build rows':'Fill each row'}
+ }
+ if((m=x.match(/^(\d{1,2}|\?)\s*([+-])\s*(\d{1,2}|\?)\s*=\s*(\d{1,2})\s*$/))&&((m[1]==='?')!==(m[3]==='?'))){
+  const left=m[1]==='?',known=Number(left?m[3]:m[1]),total=+m[4]
+  return {k:1,type:'missingSum',left,op:m[2],known,total,max:Math.max(20,total+known)}
+ }
  if((m=s.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*%\s*(?:of|×)\s*\$?([\d,]+(?:\.\d+)?)/i))){
   const whole=Number(m[2].replaceAll(',',''))
   if(whole>0&&whole<=1e8&&Number(m[1])<=100)return {k:0,type:'tank',whole,percent:Number(m[1]),caption:m[1]+'% of '+m[2],max:whole}
@@ -64,6 +72,7 @@ function snapshot(root,base){
  const status=good||pairs.length&&matched===pairs.length?'win':bad?'retry':'play'
  const tokens=one(root,'#wm-expression')?.value||''
  const model=wm?{k:5,type:'assembly',caption:'Build an expression'}:word?{k:4,type:'lock',caption:'Find the meaning'}:focus?{k:3,type:'switch',caption:'Test the statement'}:modelFor(text,expr,base)
+ model.options=opts.length
  const identity=[text,expr,model.type,...(pairs.length?pairs:opts).map(el=>el.getAttribute('aria-label')||plain(el.textContent))].join('|')
  return {model,identity,text,expr,typed,form,keys,tokens,pairs,matched,teach,opts,status,wm,focus,word}
 }
@@ -74,6 +83,14 @@ function picture(m,draft,phase,build){
  const n=cleanNumber(draft),v=n??0
  const value=safe(draft||'?')
  const {type,a,b}=m
+ if(type==='missing'){
+  const count=clip(Math.trunc(v),0,12)
+  const cols=m.rows?m.known:12,amount=m.rows?count*m.known:m.known*count
+  return '<div class="matrix" style="--cols:'+cols+'">'+repeat(12*m.known,i=>'<i class="'+((m.rows?i<amount:i%12<count)?'lit':'')+'"></i>')+'</div><strong>'+value+' '+(m.rows?'rows':'per row')+'</strong>'
+ }
+ if(type==='missingSum')return '<div class="digits"><b>'+(m.left?value:m.known)+'</b>'+m.op+'<b>'+(m.left?m.known:value)+'</b> = '+m.total+'</div>'
+ if(type==='lock'||type==='switch')return '<div class="locks">'+repeat(type==='switch'?2:clip(m.options||4,1,8),i=>'<i class="'+(phase==='win'||draft===String.fromCharCode(65+i)?'lit':'')+'">'+(type==='switch'?['T','F'][i]:['◆','★','✦','●','▲','✚','■','♣'][i])+'</i>')+'</div><strong>'+value+'</strong>'
+
  if(type==='tank')return '<div class="tank" style="--fill:'+clip(v/m.whole*100,0,100)+'%"><em style="left:'+m.percent+'%"></em></div><strong>'+value+' / '+m.whole+'</strong>'
  if(type==='array')return cells(a*b,phase==='win'?a*b:clip(v,0,a*b),'var(--ink)',b)+'<strong>'+value+'</strong>'
  if(type==='cargo')return '<div class="cargo">'+cells(a,a,'#64e6ff',Math.min(a||1,9))+'<b>'+m.op+'</b>'+cells(b,b,'#ffbd64',Math.min(b||1,9))+'</div><strong>'+value+'</strong>'
@@ -83,6 +100,13 @@ function picture(m,draft,phase,build){
  if(type==='shift')return '<div class="digits">'+(draft||'000').slice(-10).split('').map(c=>'<b>'+safe(c)+'</b>').join('')+'</div>'
  if(type==='balance')return '<div class="balance"><span style="transform:rotate('+(phase==='win'?0:draft?4:-8)+'deg)"><b>'+value+'</b><b>'+(phase==='win'?'✓':'?')+'</b></span></div>'
  if(type==='assembly')return '<div class="digits">'+(draft||'□').slice(-10).split('').map(c=>'<b>'+safe(c)+'</b>').join('')+'</div>'
+ if(type==='route'&&m.options>1&&m.options<=8){
+  const selected=draft.length===1?draft.charCodeAt(0)-65:-1
+  return '<div class="gates">'+repeat(m.options,i=>'<i class="'+(selected===i||phase==='win'?'active':'')+'">'+String.fromCharCode(65+i)+'</i>')+'</div>'
+ }
+ if(type==='route'&&draft!=='✓'){
+  return '<div class="rail"><i style="left:'+clip(phase==='win'?95:Math.abs(v)%101*0.88+4,4,95)+'%">'+symbols[m.k]+'</i></div><strong>'+value+'</strong>'
+ }
  if(type==='wheel')return '<div class="wheel"></div><strong>'+value+'</strong>'
  return '<div class="beam"><span style="width:'+(phase==='win'?100:phase==='retry'?15:Math.min(86,20+draft.length*12))+'%"></span></div><strong>'+value+'</strong>'
 }
@@ -122,6 +146,17 @@ input[type=range]{width:100%;min-height:30px;accent-color:var(--ink);cursor:poin
 .beam{height:8px;overflow:visible;border:0;background:#48648d}
 .beam span{display:block;height:100%;border-radius:9px;transition:width .45s;position:relative}
 .beam span:after{content:'◆';position:absolute;right:-7px;top:-6px;color:#fff}
+.gates,.rail{display:flex;align-items:center;justify-content:space-evenly;flex:1;gap:4px}
+.gates i{font:700 12px system-ui;padding:4px;background:#263a65;border:1px solid #6796c8;min-width:16px;border-radius:20px 20px 4px 4px;text-align:center}
+.gates i.active{background:var(--ink);color:#131733;box-shadow:0 0 8px var(--ink)}
+.rail{height:6px;position:relative;border-radius:8px;background:repeating-linear-gradient(90deg,#4d6f97 0 calc(10% - 3px),#293b66 calc(10% - 3px) 10%)}
+.rail i{position:absolute;font:700 20px system-ui;color:var(--ink);transform:translateX(-50%);text-shadow:0 0 8px var(--ink)}
+.matrix{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:1px;height:36px;flex:1;max-width:210px}
+.matrix i{background:#ffffff22;border-radius:3px;transition:background .2s}
+.matrix .lit{background:var(--ink);box-shadow:0 0 4px var(--ink)}
+.locks{display:flex;flex:1;justify-content:space-evenly;gap:4px}
+.locks i{display:grid;place-items:center;border:1px solid #486795;background:#192d50;color:#8ca3c5;border-radius:6px;width:27px;height:27px;font-style:normal}
+.locks i.lit{background:var(--ink);color:#131b31;box-shadow:0 0 10px var(--ink)}
 .cells{display:grid;grid-template-columns:repeat(var(--cols),minmax(2px,1fr));grid-auto-rows:1fr;gap:1px;width:100%;height:34px;max-width:170px}
 .cells i{display:block;min-height:1px;border-radius:2px}
 .cargo,.trays{flex:1;justify-content:center}
@@ -141,7 +176,7 @@ input[type=range]{width:100%;min-height:30px;accent-color:var(--ink);cursor:poin
 .win .head{color:#97ffbb}
 .pad output{color:var(--ink);min-width:48px;text-align:center;font-size:18px;overflow-wrap:anywhere}
 .slots{justify-content:center;flex-wrap:wrap}
-.slots button{flex:1;font-size:13px;max-width:100%;overflow-wrap:anywhere}
+.slots button{flex:1 1 40%;font-size:13px;max-width:100%;overflow-wrap:anywhere}
 .slots button[aria-pressed=true]{outline:2px solid var(--ink);background:#314f76}
 .slots button.done{background:#306861}
 .sketch{width:100%;height:116px;touch-action:none;background:radial-gradient(#5b79a7 1px,transparent 1px) 0 0/15px 15px,#17294c;border-radius:10px}
@@ -163,7 +198,7 @@ function readout(s,selected){
  if(status==='win')return typed||tokens||'✓'
  if(s.wm)return tokens
  if(s.teach)return '✦'
- if(s.focus)return 'T / F'
+ if(s.focus)return selected<0?'T / F':selected?'B':'A'
  if(opts.length)return selected>=0?String.fromCharCode(65+selected):opts.length+' paths'
  return typed
 }
@@ -175,10 +210,10 @@ function initSketch(canvas){
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);c.beginPath();c.moveTo(...pos(e))}
  canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){c.lineTo(...pos(e));c.stroke()}}
 }
-function slots(options,selected){
+function slots(options,selected,letter=false){
  return '<div class="slots">'+options.map((b,i)=>{
   const label=b.getAttribute('aria-label')||plain(b.textContent)||'Route '+(i+1)
-  return '<button data-a="pick'+i+'" type="button" aria-pressed="'+(selected===i)+'" class="'+(b.disabled?'done':'')+'" '+(b.disabled?'disabled':'')+'>'+safe(label)+'</button>'
+  return '<button data-a="pick'+i+'" type="button" aria-pressed="'+(selected===i)+'" class="'+(b.disabled?'done':'')+'" '+(b.disabled?'disabled':'')+'>'+(letter?String.fromCharCode(65+i)+' · ':'')+safe(label)+'</button>'
  }).join('')+'</div>'
 }
 function paint(root,s,host,u,api){
@@ -188,9 +223,13 @@ function paint(root,s,host,u,api){
  const choose=edit&&opts.length&&!s.pairs.length&&opts.every(b=>plain(b.textContent)&&plain(b.textContent).length<100&&!one(b,'svg,img,canvas'))&&opts.length<=8
  const build=wm&&one(root,'#wm-expression:not(:disabled)')
  const mood=status==='win'?'flip':status==='retry'?'oops':''
- const label=status==='win'?results[m.k]:status==='retry'?'Check the clue below':teach?'Explore the idea':targets[m.k]
+ const label=status==='win'?results[m.k]:status==='retry'?'Check the clue below':teach?'Explore the idea':m.type==='missing'?m.caption:targets[m.k]
  const hint=status==='win'?'Ready for the next step':status==='retry'?'Read the feedback, then try again':teach?'Tap to sketch what you learned':s.pairs.length?'Connect a word to its meaning':build?'Tap to assemble the parts':choose?'Choose a route or tap an answer':numeric?'Tap to build your answer':'Use the controls below · tap to sketch'
- const preview=readout(s,u.selected)
+ const preview=status==='win'&&u.accepted?u.accepted:readout(s,u.selected)
+ root.toggleAttribute('data-eq-pick',!!(choose&&u.open))
+ root.toggleAttribute('data-eq-parts',!!(build&&u.open))
+ if(choose&&u.open)root.setAttribute('data-eq-pick','on')
+ if(build&&u.open)root.setAttribute('data-eq-parts','on')
  const stamp=[status,!!numeric,!!choose,!!build,u.open,s.matched,api.theme,api.calm].join('/')
  if(u.stamp!==stamp){
   u.stamp=stamp
@@ -201,11 +240,11 @@ function paint(root,s,host,u,api){
     const negative=list(keys,'button').some(b=>b.textContent==='−')
     const max=clip(Math.ceil(m.max||100),1,1e8)
     const extra=m.type==='share'?button('deal','Deal one')+button('reset','Reset trays'):m.type==='shift'?button('times','× 10')+button('tenth','÷ 10'):''
-    work='<p>'+safe(({tank:'Move the blue charge toward the gold target. Use the number pad for decimals.',array:'Light one square for each unit of your answer.',cargo:'Use the two groups to work out your load.',share:'Tap Deal one to share the items equally. Set your answer separately.',fraction:'Gold shows the given fraction. Use the keypad for an exact fraction.',deck:'Slide to lay square tiles. Each tile represents one unit.',shift:'Set a starting number, then move the digits one place at a time.',balance:'Set your proposed value. Check it with the original question.'})[m.type]||'Set a number here or use the original keypad.')+'</p>'+
+    work='<p>'+safe(({missing:(m.rows?'Set how many rows of '+m.known+' to build.':'Set how many lights go in each of the '+m.known+' rows.')+' Aim for '+m.total+' lights.',missingSum:'Move the slider to fill the missing number.',tank:'Move the blue charge toward the gold target. Use the number pad for decimals.',array:'Light one square for each unit of your answer.',cargo:'Use the two groups to work out your load.',share:'Tap Deal one to share the items equally. Set your answer separately.',fraction:'Gold shows the given fraction. Use the keypad for an exact fraction.',deck:'Slide to lay square tiles. Each tile represents one unit.',shift:'Set a starting number, then move the digits one place at a time.',balance:'Set your proposed value. Check it with the original question.'})[m.type]||'Set a number here or use the original keypad.')+'</p>'+
      '<div class="pad">'+extra+'</div><input aria-label="Set whole number" type="range" step="1" min="'+(negative?-max:0)+'" max="'+max+'">'+
      '<div class="pad">'+button('minus','−','Subtract one')+'<output>?</output>'+button('plus','＋','Add one')+button('zero','Clear')+button('send','Check →')+'</div>'+
      (fraction?'<small>For a fraction, use the / key on the number pad.</small>':'')
-   }else if(choose)work='<p>Pick a route, then launch your answer.</p>'+slots(opts,u.selected)+'<div class="pad">'+button('send','Launch →')+'</div>'
+   }else if(choose)work='<p>Pick a route, then launch your answer.</p>'+slots(opts,u.selected,true)+'<div class="pad">'+button('send','Launch →')+'</div>'
    else if(build)work='<p>Tap parts to assemble your expression. Choose your reason in the lesson.</p>'+slots(list(root,'.wm-palette button'),-1)
    else work='<p>Draw your idea here. Use the lesson controls to answer.</p><canvas width="700" height="232" class="sketch" aria-label="Scratch paper"></canvas>'+button('erase','Erase')
   }
@@ -217,7 +256,7 @@ function paint(root,s,host,u,api){
  const key=[draft,u.build,status,u.selected].join('/')
  if(u.last!==key||!one(sh,'.mini').childNodes.length){
   one(sh,'.mini').innerHTML=picture(m,draft,status,u.build)
-  if(u.last&&status==='play'&&draft)fire(sh,m.k)
+  if(u.last&&status==='play'&&draft&&Date.now()-(u.fired||0)>350){fire(sh,m.k);u.fired=Date.now()}
   u.last=key
  }
  const range=one(sh,'input')
@@ -242,6 +281,7 @@ async function relay(u,root){
  if(!submit||!value||!/^-?\d+(\.\d+)?(\/\d+)?$/.test(value)||value.length>22)return
  const valid=()=>root.isConnected&&form.isConnected&&u.host.isConnected&&u.s.identity===identity&&u.s.status==='play'
  if(!valid()||!padKey(keys,'Clear')||[...value].some(c=>!padKey(keys,c)))return
+ u.accepted=value
  if(u.s.typed!==value){
   for(const c of ['Clear',...value]){
    if(!valid())return
@@ -258,7 +298,7 @@ function wire(root,u,refresh){
  sh.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b||u.busy)return
   const a=b.dataset.a,{opts,keys,wm,model}=u.s
-  if(a==='close'){u.hidden=true;u.host.hidden=true;u.host.style.display='none';return}
+  if(a==='close'){root.removeAttribute('data-eq-pick');root.removeAttribute('data-eq-parts');u.hidden=true;u.host.hidden=true;u.host.style.display='none';return}
   if(a==='open'){u.open=!u.open;u.draft=undefined;u.selected=-1}
   if(a==='erase'){const c=one(sh,'canvas');c.getContext('2d').clearRect(0,0,c.width,c.height)}
   if(a==='deal'){u.build=Math.min(model.a,u.build+1);if(u.build===model.a)one(sh,'[data-a="deal"]').disabled=true}
@@ -290,6 +330,7 @@ export function attachMissions(getContext){
  const panels=new Map()
  const style=document.createElement('style')
  style.textContent=`
+ [data-eq-pick="on"] :is(.choice-row,.wcheck-choices,.verb-choices,.mm-choice),.focus-check[data-eq-pick="on"] .row,[data-eq-parts="on"] .wm-palette{display:none!important}
  [data-eq-live] :is(.choice-btn,.wcheck-btn,.wmatch-word,.verb-btn,.wm-palette button,.number-pad button){transition:transform .13s,box-shadow .2s}
  [data-eq-live] :is(.choice-btn,.wcheck-btn,.wmatch-word,.verb-btn,.wm-palette button,.number-pad button):active{transform:translateY(2px) scale(.96);box-shadow:inset 0 0 12px #57dcff55}
  [data-eq-live] :is(.choice-btn,.wcheck-btn,.verb-btn):not(:disabled){border-bottom:3px solid #6e91c8}
@@ -297,7 +338,7 @@ export function attachMissions(getContext){
  @media(max-width:500px){.challenge[data-eq-live]{padding:9px 10px}.challenge[data-eq-live] .number-entry{margin-block:2px}.challenge[data-eq-live] .number-pad{gap:5px;margin-top:5px}}
  `
  document.head.append(style)
- function remove(root,u){u.host.remove();root.removeAttribute('data-eq-live');panels.delete(root)}
+ function remove(root,u){u.host.remove();root.removeAttribute('data-eq-live');root.removeAttribute('data-eq-pick');root.removeAttribute('data-eq-parts');panels.delete(root)}
  function sync(){
   frame=0
   const api=getContext()
@@ -316,19 +357,20 @@ export function attachMissions(getContext){
    if(u&&(!u.host.isConnected||s.identity!==u.s.identity)){remove(root,u);u=null}
    if(!u){
     const host=document.createElement('eq-mission');host.attachShadow({mode:'open'})
-    u={host,s,player:api.player,selected:-1,build:0,open:false}
+    u={host,s,player:api.player,selected:-1,build:0,open:!!(s.keys&&s.status==='play'&&['missing','tank','share','array','missingSum'].includes(s.model.type))}
     panels.set(root,u)
     root.setAttribute('data-eq-live','')
     // Keep React's form, option ordering, focus and event handlers intact.
     if(root.matches('.mm-ask,.rl-q,.jy-teach-top,.number-answer-form'))root.before(host)
     else {
-     const anchor=one(root,':scope > .expr,:scope > .verb-ask,:scope > .wcheck-stem,:scope > .wm-story,:scope > .story,:scope > .txt,:scope > .prompt,:scope > p:not(.sq-eyebrow)')
+     const anchor=one(root,':scope > .expr')||one(root,':scope > .verb-ask,:scope > .wcheck-stem,:scope > .wm-story,:scope > .story,:scope > .txt,:scope > .prompt,:scope > p:not(.sq-eyebrow)')
      if(anchor)anchor.after(host);else root.prepend(host)
     }
     wire(root,u,()=>{if(u.host.isConnected)paint(root,u.s,u.host,u,getContext())})
    }
    if(u.hidden)continue
-   if(s.status!==u.s.status){u.open=false;u.selected=-1;u.build=0;u.draft=undefined}
+   if(s.status==='win'&&u.s.typed)u.accepted=u.s.typed
+   if(s.status!==u.s.status){if(s.status==='play')u.accepted='';u.open=false;u.selected=-1;u.build=0;u.draft=undefined}
    if(!u.busy&&s.typed!==u.s.typed)u.draft=undefined
    u.s=s
    u.host.toggleAttribute('calm',api.calm)
