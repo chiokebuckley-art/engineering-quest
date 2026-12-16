@@ -1,6 +1,6 @@
 import * as T from './city-engine.js';
 let cameraState={angle:.42,zoom:1,city:false};
-export function cityView(canvas,{pos,spots,owned,branches,night,name,visit,walk,reduced,openCity}){
+export function cityView(canvas,{pos,spots,owned,branches,biz={team:[],towers:[]},night,name,visit,walk,reduced,openCity}){
  const gl=canvas.getContext('webgl2',{antialias:true,alpha:false});
  if(!gl)return null;
  const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true});
@@ -60,9 +60,15 @@ export function cityView(canvas,{pos,spots,owned,branches,night,name,visit,walk,
  const cx=x+(i>0?61:i<0?-61:0);
  block(cx,road+3,z,i?331:515,6,289,0x8399ad);
  const idx=sites.findIndex(([a,b])=>Math.abs(a-x)<5&&b===z);
- const height=idx>=0?(branches[idx]?163:85):j>0&&Math.abs(i)<2?38:75+Math.floor(rand()*225);
+ const height=idx>=0?(biz.towers[idx]?270+idx*34:branches[idx]?163:85):j>0&&Math.abs(i)<2?38:75+Math.floor(rand()*225);
  if(idx>=0){
  tower(cx,z,147,146,height,idx);
+ if(biz.towers[idx]){
+ const trim=[gold,0x5ff8eb,0xd794ff][idx];
+ for(const side of [-1,1])for(const face of [-1,1])block(cx+side*73,road+height/2+8,z+face*73,7,height,7,trim);
+ for(let k=0;k<4;k++)block(cx,road+height+10+k*8,z,158-k*22,7,156-k*22,k%2?navy:trim);
+ block(cx,road+height+56,z,6,49,6,trim);
+ }
  if(idx===1)for(const k of [-1,1])tower(cx+k*113,z,49,100,branches[idx]?110:54,-1);
  if(idx===2)for(let n=0;n<3;n++)block(cx,road+height+23+n*9,z,70-n*18,10,70-n*18,0x4f82a3);
  }else if((i+j)%4===0){
@@ -124,6 +130,9 @@ export function cityView(canvas,{pos,spots,owned,branches,night,name,visit,walk,
  if(boss){block(x-43,33,z,5,20,5,gold);block(x-43,44,z,14,12,12,gold);}
  }
  if(owned(1))human(292,121,0x3484ff,wood,0xffbc88,-.45);
+ if(biz.team[0])human(126,113,0x904ac4,ink,0xcb8866,-.3);
+ if(biz.team[1])human(120,234,0x204e88,wood,0xf2b580,-.4);
+ if(biz.team[2])human(184,226,0x9b315e,ink,0xcd976b,.4);
  const courier=human(56,179,0x405cb0,0x5d392e,0xf2b580);
  part(courier,12,11,0,6,11,14,0x823e28);
  const batch=new T.InstancedMesh(geo,mat,items.length);
@@ -177,7 +186,7 @@ export function cityView(canvas,{pos,spots,owned,branches,night,name,visit,walk,
  agents.at(-1).legs.forEach((l,i)=>l.rotation.x=Math.sin(t/104)*(i?1:-1)*.46);
  cars.forEach((g,i)=>g.position.set(((t*.064+i*157)%2060-1030)*(i%2?1:-1)+240,road+1,i%2?337:-11));
  labels.forEach((l,i)=>{l.hidden=mode.city;anchor(l,spots[i][0],3,i<3?136:263);});
- buttons.forEach((l,i)=>{l.hidden=!mode.city;anchor(l,sites[i][0]+(i===0?-61:i===1?61:0),branches[i]?138:53,sites[i][1]);});
+ buttons.forEach((l,i)=>{l.hidden=!mode.city;anchor(l,sites[i][0]+(i===0?-61:i===1?61:0),biz.towers[i]?245+i*34:branches[i]?138:53,sites[i][1]);});
  const cityButton=hud.querySelector('[data-cam=city]'),caption=mode.city?'Back to HQ':'City map';
  if(cityButton.textContent!==caption)cityButton.textContent=caption;
  renderer.render(scene,camera);dirty=false;
