@@ -1,4 +1,4 @@
-import {openIsland,islandReport} from './island.js?v=1'
+import {openIsland,islandReport} from './island.js?v=2'
 // Family Edition. Separate from the game bundle. Never write a player save.
 const $ = (selector, root=document) => root.querySelector(selector)
 const read = key => JSON.parse(localStorage.getItem(key)||'null')
@@ -13,6 +13,10 @@ const day = (back=0) => {
   const d=new Date()
   d.setDate(d.getDate()-back)
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+function expeditionReport(id){
+  const a=read('eq.expedition.1.'+id)
+  return a?{tries:a.tries,correct:a.correct,bricks:a.bricks,places:Object.keys(a.unlocks||{}).length}:null
 }
 function summary(id) {
   const data=save(id)?.data
@@ -34,7 +38,7 @@ function summary(id) {
   const practice=[...skills].filter(([,a])=>a[1]<a[0]).sort(([,a],[,b])=>a[1]/a[0]-b[1]/b[0]).slice(0,3)
   return {v:1,name:character.name,level:character.level,grade:journey?.grade,
     streak:stats.dayStreak,last:stats.lastPlayedDate,answered:stats.totalAnswered,correct:stats.totalCorrect,
-    lessons:stats.lessonsCompleted?.length,days,practice,island:islandReport(id),bridges:num(read(bridgeKey(id)))}
+    lessons:stats.lessonsCompleted?.length,days,practice,expedition:expeditionReport(id),island:islandReport(id),bridges:num(read(bridgeKey(id)))}
 }
 
 // A family secret derives a storage address and a separate AES key. Only encrypted
@@ -142,7 +146,7 @@ function share(id){
   const report=summary(id)
   if(!report)return view('Saving your player','<p>Wait a moment, then open Family sharing again.</p>')
   const link=read(shareKey(id))
-  view('Share progress','<p>For a grown-up on <b>'+esc(report.name)+'’s device</b>. Share this player’s name, grade, math stats, island milestones and bridge progress with your parent portal.</p>'+
+  view('Share progress','<p>For a grown-up on <b>'+esc(report.name)+'’s device</b>. Share this player’s name, grade, math stats, island milestones, adventure totals and bridge progress with your parent portal.</p>'+
     (link?'<code>'+link.code.match(/.{4}/g).join('-')+'</code><p>Keep this code private. Anyone with it can read updates. On your own phone, open Parent portal and add this code.</p><p>Last sent · '+(link.savedAt?new Date(link.savedAt).toLocaleString():'Waiting for sync')+'</p><button class="primary" id="send">Send now</button> <button id="stop">Stop sharing</button>':
     '<p>Reports are encrypted and sent while this browser is playing. Stopping sharing leaves the last report on the sync service. Your game save stays separate.</p><button class="primary" id="send">Create family code</button>'))
   if(link)$('#stop',modal).onclick=()=>{
@@ -215,6 +219,7 @@ function card(r){
     '<div class="metrics">'+[[num(today[0]),'Today'],[pct(num(today[1]),num(today[0])),'Correct today'],[Math.round(num(today[2])/60000)+'m','Answer time']].map(([n,l])=>'<div><b>'+n+'</b>'+l+'</div>').join('')+'</div>'+
     '<p>Last 7 days · '+total(0)+' answers · '+pct(total(1),total(0))+' correct</p>'+
     '<div class="bars">'+week.map((key,i)=>'<div>'+num(values[i][0])+'<i style="height:'+Math.max(2,46*num(values[i][0])/peak)+'px"></i>'+new Date(key+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+'</div>').join('')+'</div>'+
+    (r.expedition?'<p><b>Adventure practice</b> · '+num(r.expedition.places)+'/10 districts · '+num(r.expedition.correct)+' correct in '+num(r.expedition.tries)+' attempts · '+num(r.expedition.bricks)+' bricks</p>':'')+
     (r.island?'<p><b>My Island</b> · '+num(r.island.count)+'/12 buildings · '+num(r.island.pop)+' people</p><p>'+num(r.island.solved)+' island puzzles · '+num(r.island.jobs)+' supply jobs · '+num(r.island.flights)+' flights</p>':'')+
     '<details><summary>Practice &amp; milestones</summary><p>Recent misses by skill · correct / attempted in up to 100 recent answers</p>'+
     (r.practice.map(([k,[n,c]])=>'<p><b>'+esc(k.replace(/[-_.:]+/g,' '))+'</b> · '+num(c)+' / '+num(n)+'</p>').join('')||'<p>No recent misses recorded.</p>')+

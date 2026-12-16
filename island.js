@@ -23,7 +23,7 @@ const initial=()=>({plots:Array(12).fill(null),balance:4,rewarded:0,jobs:0,solve
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const btn=(id,label,cls='')=>'<button type="button" data-act="'+id+'" class="'+cls+'">'+label+'</button>'
 const rand=n=>Math.floor(Math.random()*n)
-const reward=(id,d)=>Math.max(0,Math.floor(d.stats?.totalCorrect||0))+2*Number(get('eq.family.bridge.'+id)||0)
+const reward=(id,d)=>Math.max(0,Math.floor(d.stats?.totalCorrect||0))+2*Number(get('eq.family.bridge.'+id)||0)+Number(get('eq.expedition.1.'+id)?.bricks||0)
 function stats(s){
  const built=s.plots.filter(Boolean)
  const sum=i=>built.reduce((n,p)=>n+types[p.type][i]*p.level,0)
