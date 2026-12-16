@@ -95,7 +95,7 @@ function headquarters(){
  const near=()=>spots.findIndex(([x,y])=>Math.hypot(x-pos.x,y-pos.y)<42);
  function down(e){if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return;
  if(Object.hasOwn(dirs,e.key)){e.preventDefault();path=[];keys.add(e.key);}
- if(e.key==='Enter'&&!e.repeat&&!e.target.closest('button,a,input')&&near()>=0)arrive(near());}
+ if(e.key==='Enter'&&!e.repeat&&!e.target.closest('button,a,input')&&near()>=0){e.preventDefault();arrive(near());}}
  const up=e=>keys.delete(e.key),blur=()=>keys.clear();
  window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
  leaveHQ=()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);leaveHQ=()=>{};};
