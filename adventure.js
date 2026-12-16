@@ -315,3 +315,9 @@ function poll(){
 }
 new MutationObserver(()=>{if(!init.wait)init.wait=requestAnimationFrame(()=>{init.wait=0;init()})}).observe($('#root'),{childList:true,subtree:true})
 init();setInterval(poll,650)
+
+// Progressive enhancement. The daily plan remains playable if scenes cannot load.
+import('./mission-engine.js?v=1').then(({attachMissions})=>attachMissions(()=>({
+ player:id,enabled:!!(id&&p?.feedback),calm:p?.calm,theme:p?.theme,
+ base:live,step:session?1+(session-1)%5:0,bolt,landmark
+}))).catch(err=>console.warn('Mission scenes unavailable',err))
