@@ -1,10 +1,11 @@
+import {portLife} from './port-life.js';
 import * as THREE from './vendor/three.module.js';
 import {walkDirection} from './walk-direction.js';
 import {addHarborScenery, cameraObstructionGuard} from './harbor-scenery.js';
 import {ADVENTURE_CONFIGS} from './adventures-3d-data.js';
 
 export function initAdventure3D(container, regionId, state, onStateChange = () => {}) {
-  let isDestroyed = false;
+  let isDestroyed = false, animatePort;
   let animFrameId = null;
 
   const config = ADVENTURE_CONFIGS[regionId] || ADVENTURE_CONFIGS.motion;
@@ -209,6 +210,7 @@ export function initAdventure3D(container, regionId, state, onStateChange = () =
     craneJib.position.set(0, 6.2, -1.2);
     crane.add(craneJib);
     scene.add(crane);
+    animatePort=portLife(scene,sunLight,hemiLight,crane);
 
     // 5. Straight Ramp & Rover
     const rampGroup = new THREE.Group();
@@ -878,6 +880,7 @@ export function initAdventure3D(container, regionId, state, onStateChange = () =
   let lastPointerY = 0;
 
   function onPointerDown(e) {
+    if(e.target.closest('#expedition,.ex-open'))return;
     if (
       e.target.closest('[data-action]') ||
       e.target.closest('.adventure-3d-card') ||
@@ -960,6 +963,7 @@ export function initAdventure3D(container, regionId, state, onStateChange = () =
 
   // Keyboard navigation
   function onKeyDown(e) {
+    if(document.querySelector('#expedition[open]'))return;
     if (e.target?.closest?.('input,textarea,select,button,[contenteditable="true"]')) return;
     const k = e.key.toLowerCase();
     if (k === 'w' || k === 'arrowup') keys.forward = true;
@@ -1129,13 +1133,22 @@ export function initAdventure3D(container, regionId, state, onStateChange = () =
   let lastTime = performance.now();
   let simClock = 0;
 
+  const specimens=regionId==='motion'?[[0,4.5],[7,1],[-4,-6]].map(([x,z],i)=>{
+    const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.42),new THREE.MeshStandardMaterial({color:0xffdf62,emissive:0xff8b00,emissiveIntensity:.65}));
+    gem.position.set(x,1,z);
+    scene.add(gem);
+    return gem;
+  }):[];
   function animate(now) {
     if (isDestroyed) return;
     animFrameId = requestAnimationFrame(animate);
 
     const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
+    if(document.querySelector('#expedition[open]'))return;
     simClock += dt;
+    shirtMat.color.setHex([0xff923d,0x4ddfc3,0xb38bff,0xe96b96][state.coat||0]);
+    if(!document.body.classList.contains('reduced')&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)animatePort?.(simClock);
 
     // Spin built tycoon facility rotors continuously
     for (const rotor of spinningRotors) {
@@ -1220,6 +1233,15 @@ export function initAdventure3D(container, regionId, state, onStateChange = () =
       rightArm.rotation.x *= 0.8;
     }
 
+    specimens.forEach((gem,i)=>{
+      gem.visible=!((state.finds||0)&(1<<i));
+      if(!gem.visible)return;
+      if(!document.body.classList.contains('reduced'))gem.rotation.y=simClock*1.8;
+      if(Math.hypot(gem.position.x-avatar.position.x,gem.position.z-avatar.position.z)<1.1){
+        gem.visible=false;
+        onStateChange({finds:(state.finds||0)|(1<<i),funds:state.funds+50});
+      }
+    });
     // Camera smoothing
     if (isCameraFocusing) {
       let diff = focusTargetAngle - cameraAngle;
@@ -1264,6 +1286,7 @@ export function initAdventure3D(container, regionId, state, onStateChange = () =
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', handleResize);
+      scene.traverse(o=>{o.geometry?.dispose();for(const m of [o.material].flat())m?.dispose()});
       renderer.dispose();
       if (renderer.domElement && renderer.domElement.parentNode) {
         renderer.domElement.parentNode.removeChild(renderer.domElement);
