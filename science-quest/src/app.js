@@ -1,3 +1,4 @@
+import {mount,campaign} from './expedition.js';
 import {ensureHarborRuntime,stepHarbor,advanceHarbor,setHarborSetting,receiveHarborCargo} from './harbor-runtime.js';
 import {updateHarborRuntimeView,harborRuntimeJournal} from './harbor-runtime-view.js';
 import {createFixedTicker} from './fixed-ticker.js';
@@ -240,20 +241,67 @@ function updateAdventure3DSidebar(){
  const curVp=$('.harbor-walk-viewport-container');
  if(newVp&&curVp)curVp.innerHTML=newVp.innerHTML;
 }
+function storyWorld(id){
+ const d=campaign(profile());
+ const w=(ui.adventures??={})[id]??=createAdventureState(id);
+ if(w.owner!==profile().id){
+   const saved=d.worlds[id];
+   if(saved){
+    for(const key of ['funds','routes','height','finds'])if(Number.isFinite(saved[key]))w[key]=saved[key];
+    if(['smooth','rubber'].includes(saved.surface))w.surface=saved.surface;
+    for(const b of ADVENTURE_CONFIGS[id].buildings){
+     const level=saved.buildingLevels?.[b.id];
+     if(Number.isInteger(level)&&level>=0&&level<=3)w.buildingLevels[b.id]=level;
+    }
+   }
+   w.owner=profile().id;
+ }
+ w.coat=d.coat;
+ return w;
+}
+function storeWorlds(){
+ const d=campaign(profile());
+ for(const [id,w] of Object.entries(ui.adventures||{})){
+  if(w.owner!==profile().id)continue;
+  const {funds,buildingLevels,routes,height,surface,finds}=w;
+  d.worlds[id]={funds,buildingLevels,routes,finds,...(id==='motion'?{height,surface}:{})};
+ }
+}
 function attachAdventure3D(){
  const container=$('#adventure-3d-canvas-container');
- if(!container||adventure3DInstance)return;
+ if(!container)return;
  const regId=ui.activeAdventure||'motion';
  ui.adventures??={};
  ui.adventures[regId]??=createAdventureState(regId);
- const advState=ui.adventures[regId];
- adventure3DInstance=initAdventure3D(container,regId,advState,(newState)=>{
-  Object.assign(advState,newState);
+ const advState=storyWorld(regId);
+ const auto=!!ui.storyIntro;
+ ui.storyIntro=false;
+ mount({player:profile(),profiles:data.profiles,auto,world:storyWorld,
+  save:async type=>{storeWorlds();await save(type);},
+  settings:()=>goto('settings'),
+  visit:id=>{stopAdventure3D();storyWorld(id).cardCollapsed=true;goto('adventure-3d',{activeAdventure:id});}
+ });
+ document.querySelector('.ex-open')?.addEventListener('refresh',()=>{
+  advState.coat=campaign(profile()).coat;
+  adventure3DInstance?.syncWorldToState?.(advState);
+  adventure3DInstance?.rebuildTycoonBuildings?.(advState);
   updateAdventure3DSidebar();
  });
+ if(adventure3DInstance)return;
+ try{
+ adventure3DInstance=initAdventure3D(container,regId,advState,(newState)=>{
+  Object.assign(advState,newState);
+  if(newState.finds){
+   storeWorlds();save('harbor-discovery');
+   const op=document.querySelector('.ex-open');
+   if(op){op.textContent='★ Discovery! +$50 · See log';setTimeout(()=>op.textContent='⚑ Story missions',4000)}
+  }
+  updateAdventure3DSidebar();
+ });
+ }catch(error){console.error(error);container.textContent='3D unavailable. Open Story missions to play the illustrated campaign.';return}
  if(!tycoonTimer){
   tycoonTimer=setInterval(()=>{
-   if(ui.view!=='adventure-3d'||document.hidden)return;
+   if(ui.view!=='adventure-3d'||document.hidden||document.querySelector('#expedition[open]'))return;
    const rId=ui.activeAdventure||'motion';
    const st=(ui.adventures??={})[rId];
    if(!st)return;
@@ -272,7 +320,7 @@ function attachAdventure3D(){
   },1000);
  }
 }
-function render(){const teachWorld=inTeachWorld();const oldHarbor=$('#harbor-walk-canvas-container'),oldAdventure=$('#adventure-3d-canvas-container');const is3D=teachWorld||ui.view==='harbor-walk'||ui.view==='adventure-3d';document.body.classList.toggle('is-immersive-3d',is3D);document.body.classList.toggle('large-text',!!reading().large);document.body.classList.toggle('technical',!!reading().technical);document.body.classList.toggle('reduced',!!reading().reduced);let views={'teach-path':()=>teachPathView(profile()),explore:mapView,dictionary:()=>dictionaryView({met:wordsMet(),query:ui.dictQuery}),cinema:()=>{const doc=cinemaById(ui.cinema.activeId);return cinemaView({...ui.cinema,unlocked:filmUnlocked(doc),formulas:formulasTaught(doc),met:wordsMet(),lockWords:filmWords(doc),missionTitle:byId[doc.missionId]?.title});},workshop:workshopView,coop:coopView,courses:coursesView,region:regionView,mission:missionView,math:()=>mathBridgeView(ui.mathId,profile().mathBridges[ui.mathId]),capstone:routeCapstoneView,placement:placementView,'climate-data':()=>climateDataView(profile().climateData??=createClimateData()),'energy-capstone':()=>energyCapstoneView(profile().energyCapstone??=createEnergyCapstone()),'energy-model':()=>energyConstructionView(profile().energyConstruction??=createEnergyConstruction()),'motion-data':()=>motionDataView(profile().motionData??=createMotionData()),lab:freeLab,journal,arcade:arcadeView,settings,'harbor-walk':()=>harborWalkView(profile(),ui.harborWalk??=createHarborWalkState()),'adventure-3d':()=>adventure3DView(ui.activeAdventure||'motion',profile(),(ui.adventures??={})[ui.activeAdventure||'motion']??=createAdventureState(ui.activeAdventure||'motion'))};let body=(views[ui.view]||mapView)();if(teachWorld)body=fieldTabletFrame(body,{collapsed:!!ui.teachCollapsed,experiment:inWorldExperiment()||ui.view==='capstone',runAction:ui.view==='capstone'?'cap-test':'run',action:ui.view==='capstone'?(currentRun().capstone?.answers[currentRun().capstone.phase]?.predict?.correct&&!currentRun().capstone.complete?'Release route cart':''):inWorldExperiment()&&(currentRun().stage==='test'||transferPlan(currentMission(),currentRun()))?experimentAction(currentMission().adapter,currentRun().input):'',running:!!ui.animation});app.innerHTML=shell(body)+(ui.word&&glossary[ui.word]?wordLayer(ui.word,{met:true,clip:ui.clip}):'');if((teachWorld||ui.view==='harbor-walk')&&oldHarbor&&harborWalkInstance){const replacement=$('#harbor-walk-canvas-container');oldHarbor.className=replacement.className;replacement.replaceWith(oldHarbor);harborWalkInstance.resize?.();}if(ui.view==='adventure-3d'&&oldAdventure&&adventure3DInstance){$('#adventure-3d-canvas-container')?.replaceWith(oldAdventure);adventure3DInstance.resize?.();}syncHarborClock();if(ui.view==='cinema')attachCinemaVideoListeners();if(teachWorld||ui.view==='harbor-walk'){attachHarborWalk();syncWorldExperiment();}else stopHarborWalk();if(ui.view==='adventure-3d')attachAdventure3D();else stopAdventure3D();}
+function render(){if(ui.view==='adventure-3d')storyWorld(ui.activeAdventure||'motion');const teachWorld=inTeachWorld();const oldHarbor=$('#harbor-walk-canvas-container'),oldAdventure=$('#adventure-3d-canvas-container');const is3D=teachWorld||ui.view==='harbor-walk'||ui.view==='adventure-3d';document.body.classList.toggle('is-immersive-3d',is3D);document.body.classList.toggle('large-text',!!reading().large);document.body.classList.toggle('technical',!!reading().technical);document.body.classList.toggle('reduced',!!reading().reduced);let views={'teach-path':()=>teachPathView(profile()),explore:mapView,dictionary:()=>dictionaryView({met:wordsMet(),query:ui.dictQuery}),cinema:()=>{const doc=cinemaById(ui.cinema.activeId);return cinemaView({...ui.cinema,unlocked:filmUnlocked(doc),formulas:formulasTaught(doc),met:wordsMet(),lockWords:filmWords(doc),missionTitle:byId[doc.missionId]?.title});},workshop:workshopView,coop:coopView,courses:coursesView,region:regionView,mission:missionView,math:()=>mathBridgeView(ui.mathId,profile().mathBridges[ui.mathId]),capstone:routeCapstoneView,placement:placementView,'climate-data':()=>climateDataView(profile().climateData??=createClimateData()),'energy-capstone':()=>energyCapstoneView(profile().energyCapstone??=createEnergyCapstone()),'energy-model':()=>energyConstructionView(profile().energyConstruction??=createEnergyConstruction()),'motion-data':()=>motionDataView(profile().motionData??=createMotionData()),lab:freeLab,journal,arcade:arcadeView,settings,'harbor-walk':()=>harborWalkView(profile(),ui.harborWalk??=createHarborWalkState()),'adventure-3d':()=>adventure3DView(ui.activeAdventure||'motion',profile(),(ui.adventures??={})[ui.activeAdventure||'motion']??=createAdventureState(ui.activeAdventure||'motion'))};let body=(views[ui.view]||mapView)();if(teachWorld)body=fieldTabletFrame(body,{collapsed:!!ui.teachCollapsed,experiment:inWorldExperiment()||ui.view==='capstone',runAction:ui.view==='capstone'?'cap-test':'run',action:ui.view==='capstone'?(currentRun().capstone?.answers[currentRun().capstone.phase]?.predict?.correct&&!currentRun().capstone.complete?'Release route cart':''):inWorldExperiment()&&(currentRun().stage==='test'||transferPlan(currentMission(),currentRun()))?experimentAction(currentMission().adapter,currentRun().input):'',running:!!ui.animation});app.innerHTML=shell(body)+(ui.word&&glossary[ui.word]?wordLayer(ui.word,{met:true,clip:ui.clip}):'');if((teachWorld||ui.view==='harbor-walk')&&oldHarbor&&harborWalkInstance){const replacement=$('#harbor-walk-canvas-container');oldHarbor.className=replacement.className;replacement.replaceWith(oldHarbor);harborWalkInstance.resize?.();}if(ui.view==='adventure-3d'&&oldAdventure&&adventure3DInstance){$('#adventure-3d-canvas-container')?.replaceWith(oldAdventure);adventure3DInstance.resize?.();}syncHarborClock();if(ui.view==='cinema')attachCinemaVideoListeners();if(teachWorld||ui.view==='harbor-walk'){attachHarborWalk();syncWorldExperiment();}else stopHarborWalk();if(ui.view==='adventure-3d')attachAdventure3D();else stopAdventure3D();}
 let harborClock=null;
 function stopHarborClock(){if(harborClock)cancelAnimationFrame(harborClock.frame);harborClock=null;}
 function syncHarborClock(){
@@ -675,9 +723,9 @@ app.addEventListener('click',async e=>{const el=e.target.closest('[data-action]'
  case'adventure-3d-teleport-target':adventure3DInstance?.teleportToTarget?.();break;
  case'adventure-3d-toggle-card':{const regId=ui.activeAdventure||'motion';const s=(ui.adventures??={})[regId];if(s){s.cardCollapsed=!s.cardCollapsed;if(s.cardCollapsed)s.selectedObject=null;adventure3DInstance?.rebuildTycoonBuildings?.(s);updateAdventure3DSidebar();}break;}
  case'tycoon-tab':{const regId=ui.activeAdventure||'motion';const s=(ui.adventures??={})[regId];if(s){s.activeTab=el.dataset.tab||'tune';updateAdventure3DSidebar();}break;}
- case'tycoon-build':{const regId=ui.activeAdventure||'motion';const conf=ADVENTURE_CONFIGS[regId]||ADVENTURE_CONFIGS.motion;const s=(ui.adventures??={})[regId];if(s){const bId=el.dataset.bldg;const b=(conf.buildings||[]).find(x=>x.id===bId);if(b){s.buildingLevels??={};const lvl=s.buildingLevels[bId]||0;const cost=Math.round(b.baseCost*Math.pow(1.5,lvl));if((s.funds??220)>=cost&&lvl<3){s.funds=(s.funds??220)-cost;s.buildingLevels[bId]=lvl+1;adventure3DInstance?.rebuildTycoonBuildings?.(s);notify(`🏗️ Built ${b.name} (Lv.${lvl+1})!`);await checkTycoonProgress(regId,s);updateAdventure3DSidebar();}else if(lvl<3){notify(`Need $${cost} to build ${b.name}. Tune your machine or run a shipment!`);}}}break;}
+ case'tycoon-build':{const regId=ui.activeAdventure||'motion';const conf=ADVENTURE_CONFIGS[regId]||ADVENTURE_CONFIGS.motion;const s=(ui.adventures??={})[regId];if(s){const bId=el.dataset.bldg;const b=(conf.buildings||[]).find(x=>x.id===bId);if(b){s.buildingLevels??={};const lvl=s.buildingLevels[bId]||0;const cost=Math.round(b.baseCost*Math.pow(1.5,lvl));if((s.funds??220)>=cost&&lvl<3){s.funds=(s.funds??220)-cost;s.buildingLevels[bId]=lvl+1;storeWorlds();await save('island-build');adventure3DInstance?.rebuildTycoonBuildings?.(s);notify(`🏗️ Built ${b.name} (Lv.${lvl+1})!`);await checkTycoonProgress(regId,s);updateAdventure3DSidebar();}else if(lvl<3){notify(`Need $${cost} to build ${b.name}. Tune your machine or run a shipment!`);}}}break;}
  case'adventure-3d-param':{const regId=ui.activeAdventure||'motion';const s=(ui.adventures??={})[regId];if(s){const param=el.dataset.param;let val=el.dataset.value;if(['height','frequency','radiusAU','waterDepth','lightLevel','waterPerDay','reactantsMass','rainfallRate','starMass'].includes(param))val=Number(val);s[param]=val;s.fairWarning=null;adventure3DInstance?.syncWorldToState?.(s);await checkTycoonProgress(regId,s);updateAdventure3DSidebar();}break;}
- case'adventure-3d-run-trial':{const regId=ui.activeAdventure||'motion';const conf=ADVENTURE_CONFIGS[regId]||ADVENTURE_CONFIGS.motion;const s=(ui.adventures??={})[regId];if(!s||s.isSimulating)break;const res=conf.calculateResult(s);const metrics=conf.calculateTycoonMetrics(s);s.isSimulating=true;updateAdventure3DSidebar();const inst=adventure3DInstance||harborWalkInstance;const done=async()=>{s.isSimulating=false;s.trials??=[];s.trials.push(res);const bonus=metrics.isOptimal?90:35;s.funds=(s.funds??220)+bonus;notify(`⚡ Shipment tested! +$${bonus} added to island treasury.`);await checkTycoonProgress(regId,s);updateAdventure3DSidebar();};if(inst?.runSimulation)inst.runSimulation(res,done);else await done();break;}
+ case'adventure-3d-run-trial':{const regId=ui.activeAdventure||'motion';const conf=ADVENTURE_CONFIGS[regId]||ADVENTURE_CONFIGS.motion;const s=(ui.adventures??={})[regId];if(!s||s.isSimulating)break;const res=conf.calculateResult(s);const metrics=conf.calculateTycoonMetrics(s);s.isSimulating=true;updateAdventure3DSidebar();const inst=adventure3DInstance||harborWalkInstance;const done=async()=>{s.isSimulating=false;s.trials??=[];s.trials.push(res);const bonus=metrics.isOptimal?90:35;s.funds=(s.funds??220)+bonus;storeWorlds();await save('island-shipment');notify(`⚡ Shipment tested! +$${bonus} added to island treasury.`);await checkTycoonProgress(regId,s);updateAdventure3DSidebar();};if(inst?.runSimulation)inst.runSimulation(res,done);else await done();break;}
  case'adventure-3d-choice':{const regId=ui.activeAdventure||'motion';const s=(ui.adventures??={})[regId];if(s){s.questionChoice=Number(el.dataset.value);s.questionFeedback=null;updateAdventure3DSidebar();}break;}
  case'adventure-3d-submit-answer':{const regId=ui.activeAdventure||'motion';const conf=ADVENTURE_CONFIGS[regId]||ADVENTURE_CONFIGS.motion;const s=(ui.adventures??={})[regId];if(s&&s.questionChoice!==null){if(s.questionChoice===conf.question.correct){s.questionFeedback={ok:true,text:conf.question.goodFeedback};s.step=5;s.completed=true;const missionId=conf.flagshipMission;recordExploration(profile(),conf.id,s);notify('Exploration saved. Independent mission checks are unchanged.');await save('adventure-3d-completion',{region:conf.id,mission:missionId});updateAdventure3DSidebar();}else{s.questionFeedback={ok:false,text:conf.question.tryFeedback};updateAdventure3DSidebar();}}break;}
  case'adventure-3d-freewalk':{const regId=ui.activeAdventure||'motion';const s=(ui.adventures??={})[regId];if(s){s.cardCollapsed=true;updateAdventure3DSidebar();}break;}
@@ -700,7 +748,7 @@ $('#download-recovery').onclick=async()=>{try{downloadJSON(await recoveryExport(
 $('#fresh-save').onclick=async()=>{try{await archiveUnreadableSave();await init();}catch(e){$('#recovery-error').textContent='Could not preserve the original, so a new save was not started. '+e.message;}};
 $('#recovery-import').onchange=async event=>{try{const file=event.target.files[0];if(!file)return;if(file.size>8e6)throw Error('Backup exceeds 8 MB.');const incoming=validateSharedSave(validateSave(JSON.parse(await file.text())));for(const p of incoming.profiles)for(const r of Object.values(p.runs))migrateRun(r);const events=incoming.events||[];if(!Array.isArray(events)||events.some(e=>!e?.id||!e.profile))throw Error('Invalid evidence events.');await archiveUnreadableSave();await replaceSaveWithEvents(incoming,events);await init();}catch(e){$('#recovery-error').textContent=e.message;}};
 }
-async function init(){try{storageMode=await openStore();data=await loadSave();if(data){validateSharedSave(validateSave(data));for(const p of data.profiles)for(const r of Object.values(p.runs))migrateRun(r);}}catch(error){data=null;showRecovery(error);return;}if(!data){const p=makeProfile();ensureTeachPath(p,true);data={version:1,profiles:[p],active:p.id,lastMission:null,settings:{band:'All explorers',large:false,reduced:false,technical:false}};await save('first-visit');}data.settings??={};for(const p of data.profiles){reconcileWorld(p);readingPreferences(p,data.settings);ensureTeachPath(p);}const params=new URLSearchParams(location.search);const hasQueryOverride=params.has('mission')||params.has('activity')||params.has('view');const isTestEnv=typeof window!=='undefined'&&!!window.happyDOM;if(!isTestEnv&&!hasQueryOverride){ui.view='adventure-3d';ui.activeAdventure=ui.activeAdventure||'motion';const st=(ui.adventures??={})[ui.activeAdventure]??=createAdventureState(ui.activeAdventure);st.showTitleOverlay=true;st.cardCollapsed=true;}else if(profile().teachPath?.enabled){ui.view='teach-path';profile().teachPath.unit=nextTeachUnit(profile()).id;}render();const requested=params.get('mission');if(requested&&byId[requested]){ensureTeachPath(profile()).enabled=false;startMission(requested);}else if(params.get('activity')==='climate-data'){profile().climateData??=createClimateData();goto('climate-data');}else if(params.get('activity')==='energy-capstone'){profile().energyCapstone??=createEnergyCapstone();goto('energy-capstone');}else if(params.get('activity')==='energy-model'){profile().energyConstruction??=createEnergyConstruction();goto('energy-model');}else if(params.get('activity')==='motion-data'){profile().motionData??=createMotionData();goto('motion-data');}else if(params.get('view')==='harbor-walk'||params.get('activity')==='harbor-walk'){goto('harbor-walk');}else if(params.get('view')==='adventure-3d'||params.get('activity')==='adventure-3d'){const reg=params.get('region')||'motion';ui.activeAdventure=reg;goto('adventure-3d',{activeAdventure:reg});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(reg=>{reg.update?.();if(reg.waiting){swUpdate=reg.waiting;render();}reg.addEventListener('updatefound',()=>{const worker=reg.installing;worker.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller){swUpdate=worker;render();}});});}).catch(()=>notify('Offline installation is unavailable. You can still play online.'));let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swUpdate&&!refreshing&&!saveError){refreshing=true;location.reload();}});}}
+async function init(){try{storageMode=await openStore();data=await loadSave();if(data){validateSharedSave(validateSave(data));for(const p of data.profiles)for(const r of Object.values(p.runs))migrateRun(r);}}catch(error){data=null;showRecovery(error);return;}if(!data){const p=makeProfile();ensureTeachPath(p,true);data={version:1,profiles:[p],active:p.id,lastMission:null,settings:{band:'All explorers',large:false,reduced:false,technical:false}};await save('first-visit');}data.settings??={};for(const p of data.profiles){reconcileWorld(p);readingPreferences(p,data.settings);ensureTeachPath(p);}const params=new URLSearchParams(location.search);const hasQueryOverride=params.has('mission')||params.has('activity')||params.has('view');const isTestEnv=typeof window!=='undefined'&&!!window.happyDOM;if(!isTestEnv&&!hasQueryOverride){ui.view='adventure-3d';ui.activeAdventure=ui.activeAdventure||'motion';const st=(ui.adventures??={})[ui.activeAdventure]??=createAdventureState(ui.activeAdventure);ui.storyIntro=true;st.showTitleOverlay=false;st.cardCollapsed=true;}else if(profile().teachPath?.enabled){ui.view='teach-path';profile().teachPath.unit=nextTeachUnit(profile()).id;}render();const requested=params.get('mission');if(requested&&byId[requested]){ensureTeachPath(profile()).enabled=false;startMission(requested);}else if(params.get('activity')==='climate-data'){profile().climateData??=createClimateData();goto('climate-data');}else if(params.get('activity')==='energy-capstone'){profile().energyCapstone??=createEnergyCapstone();goto('energy-capstone');}else if(params.get('activity')==='energy-model'){profile().energyConstruction??=createEnergyConstruction();goto('energy-model');}else if(params.get('activity')==='motion-data'){profile().motionData??=createMotionData();goto('motion-data');}else if(params.get('view')==='harbor-walk'||params.get('activity')==='harbor-walk'){goto('harbor-walk');}else if(params.get('view')==='adventure-3d'||params.get('activity')==='adventure-3d'){const reg=params.get('region')||'motion';ui.activeAdventure=reg;goto('adventure-3d',{activeAdventure:reg});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(reg=>{reg.update?.();if(reg.waiting){swUpdate=reg.waiting;render();}reg.addEventListener('updatefound',()=>{const worker=reg.installing;worker.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller){swUpdate=worker;render();}});});}).catch(()=>notify('Offline installation is unavailable. You can still play online.'));let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swUpdate&&!refreshing&&!saveError){refreshing=true;location.reload();}});}}
 init();
 
 window.addEventListener('beforeunload',event=>{if(saveError){event.preventDefault();event.returnValue='';}});

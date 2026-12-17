@@ -1,0 +1,62 @@
+.ex-open,#expedition button{font:700 15px/1.25 system-ui,sans-serif;cursor:pointer;color:#17394a;background:#edf5f5;padding:12px 16px;border:1px solid #ccdedf;box-shadow:0 2px 0 #102f4222;border-radius:13px;min-height:43px;transition:transform .15s}
+.ex-open{position:absolute;z-index:48;top:83px;left:14px;background:#ffca4e;border-color:#ffc449;box-shadow:0 3px 0 #b37626,0 6px 20px #11364544}
+#expedition{position:fixed;inset:0;margin:auto;width:min(1060px,96vw);height:fit-content;max-height:94dvh;overscroll-behavior:contain;border:0;border-radius:25px;padding:0;background:#f4f8f5;color:#133346;box-shadow:0 30px 90px #09243780;font:500 16px/1.48 system-ui,sans-serif;text-align:left}
+#expedition::backdrop{background:#051f36a8;backdrop-filter:blur(5px)}
+#expedition *{box-sizing:border-box}
+#expedition header,#expedition nav,.ex-tools,.ex-steps,.ex-meter{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#expedition header{background:#103146;color:white;justify-content:space-between;padding:17px 28px}
+#expedition small{display:block;color:#12695f;font:800 12px/1.4 system-ui;letter-spacing:1.05px;text-transform:uppercase}
+#expedition header small{color:#70e4cc;margin-bottom:4px}
+#expedition header button{background:#254b5c;color:white;border-color:#467181}
+#expedition nav{background:white;padding:9px 26px;border-bottom:1px solid #dce5e4}
+#expedition nav button,#expedition button.quiet{background:none;border-color:transparent;box-shadow:none}
+#expedition button.selected{background:#11695f;color:white;border-color:#11695f}
+#expedition button.gold{background:#ffca4e;color:#183441;border-color:#f0b33a;box-shadow:0 3px 0 #df962a}
+#expedition button:hover{transform:translateY(-2px);filter:brightness(.97)}
+#expedition button:focus-visible{outline:3px solid #2080e8;outline-offset:1px}
+#expedition main{padding:26px;display:block;max-width:none;min-height:0}
+#expedition h2,#expedition h3{color:#103146;line-height:1.1;letter-spacing:-.04em;font-weight:850;margin:8px 0 18px}
+#expedition h2{font-size:clamp(26px,3.4vw,43px)}
+#expedition h3{font-size:22px;margin-top:20px}
+#expedition p{font:inherit;margin:12px 0}
+.ex-grid{display:grid;grid-template-columns:1.55fr 1fr;gap:24px}
+.ex-grid section{min-width:0}
+.ex-art{display:block;width:100%;border-radius:18px}
+.ex-art text{fill:white;font:bold 19px system-ui;text-anchor:middle}
+.ex-ship{animation:ex-bob 3s ease-in-out infinite}
+.ex-sail{animation:ex-sail 4s ease-in forwards}
+@keyframes ex-bob{50%{transform:translateY(4px)}}
+@keyframes ex-sail{to{transform:translateX(390px)}}
+.ex-log{padding:12px 0;font-size:14px;color:#25556b;font-weight:700}
+.ex-panel,#expedition article{padding:20px;border-radius:18px;background:white;border:1px solid #dbe6e3}
+.ex-meter{gap:4px;margin:9px 0 16px}
+.ex-meter i{background:#e4ebeb;height:6px;border-radius:5px;flex:1}
+.ex-meter i.lit{background:#17ad90}
+#expedition .pip{font:inherit;background:#dff5ee;color:#16524c;padding:12px 15px;border-radius:14px;margin:12px 0;display:block}
+#expedition .pip b{display:block}
+#expedition .ex-panel>button{width:100%;margin:4px 0}
+#expedition .ex-steps button{padding:10px 7px;flex:auto}
+.ex-steps{margin-bottom:10px}
+#expedition [role=status]{color:#136057;font-weight:700;margin-top:6px}
+.ex-route{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:18px}
+#expedition .ex-route article.lit{border-top:4px solid #18a78c}
+#expedition article button{display:block;margin-top:10px}
+#expedition input{background:white;color:#123;padding:13px;border-radius:12px;border:1px solid #709595}
+@media(max-width:760px){
+.ex-grid{grid-template-columns:1fr;gap:12px}
+#expedition{border-radius:16px;max-height:96dvh}
+#expedition main,#expedition header,.ex-panel{padding:13px}
+#expedition nav{padding:5px;flex-wrap:nowrap;gap:1px}
+#expedition nav button{flex:auto}
+#expedition button{font-size:13px;padding:9px 8px;min-height:40px}
+#expedition header{font-size:13px}
+#expedition small{font-size:10px;letter-spacing:.55px}
+#expedition h2{margin:3px 0 10px}
+#expedition{font-size:15px}
+.ex-tools{gap:4px}
+.ex-log{font-size:12px;padding:6px 0}
+.ex-open{top:100px;font-size:12px;padding:9px}
+#expedition .ex-panel p{margin:7px 0}
+}
+@media(prefers-reduced-motion:reduce){.ex-ship,.ex-sail{animation:none}}
+.reduced .ex-ship,.reduced .ex-sail{animation:none}

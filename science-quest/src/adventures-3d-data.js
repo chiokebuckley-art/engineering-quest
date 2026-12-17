@@ -106,7 +106,7 @@ export const ADVENTURE_CONFIGS = {
 
       const machineIncome = Math.round(25 * (efficiency / 100));
       const buildingIncome = Math.round(rawBldgIncome * (0.4 + 0.6 * (efficiency / 100)));
-      const totalIncome = machineIncome + buildingIncome;
+      const totalIncome = machineIncome + buildingIncome + 2*(state.routes||0);
       const isOptimal = efficiency >= 95;
       const bldgScore = Math.min(50, totalLevels * 12.5);
       const tuneScore = (efficiency / 100) * 50;
@@ -268,7 +268,7 @@ export const ADVENTURE_CONFIGS = {
 
       const machineIncome = Math.round(28 * (efficiency / 100));
       const buildingIncome = Math.round(rawBldgIncome * (0.4 + 0.6 * (efficiency / 100)));
-      const totalIncome = machineIncome + buildingIncome;
+      const totalIncome = machineIncome + buildingIncome + 2*(state.routes||0);
       const isOptimal = efficiency >= 95;
       const bldgScore = Math.min(50, totalLevels * 12.5);
       const tuneScore = (efficiency / 100) * 50;
@@ -439,7 +439,7 @@ export const ADVENTURE_CONFIGS = {
 
       const machineIncome = Math.round(28 * (efficiency / 100));
       const buildingIncome = Math.round(rawBldgIncome * (0.4 + 0.6 * (efficiency / 100)));
-      const totalIncome = machineIncome + buildingIncome;
+      const totalIncome = machineIncome + buildingIncome + 2*(state.routes||0);
       const isOptimal = efficiency >= 95;
       const bldgScore = Math.min(50, totalLevels * 12.5);
       const tuneScore = (efficiency / 100) * 50;
@@ -601,7 +601,7 @@ export const ADVENTURE_CONFIGS = {
 
       const machineIncome = Math.round(30 * (efficiency / 100));
       const buildingIncome = Math.round(rawBldgIncome * (0.4 + 0.6 * (efficiency / 100)));
-      const totalIncome = machineIncome + buildingIncome;
+      const totalIncome = machineIncome + buildingIncome + 2*(state.routes||0);
       const isOptimal = efficiency >= 95;
       const bldgScore = Math.min(50, totalLevels * 12.5);
       const tuneScore = (efficiency / 100) * 50;
@@ -763,7 +763,7 @@ export const ADVENTURE_CONFIGS = {
 
       const machineIncome = Math.round(30 * (efficiency / 100));
       const buildingIncome = Math.round(rawBldgIncome * (0.4 + 0.6 * (efficiency / 100)));
-      const totalIncome = machineIncome + buildingIncome;
+      const totalIncome = machineIncome + buildingIncome + 2*(state.routes||0);
       const isOptimal = efficiency >= 95;
       const bldgScore = Math.min(50, totalLevels * 12.5);
       const tuneScore = (efficiency / 100) * 50;
@@ -922,7 +922,7 @@ export const ADVENTURE_CONFIGS = {
 
       const machineIncome = Math.round(35 * (efficiency / 100));
       const buildingIncome = Math.round(rawBldgIncome * (0.4 + 0.6 * (efficiency / 100)));
-      const totalIncome = machineIncome + buildingIncome;
+      const totalIncome = machineIncome + buildingIncome + 2*(state.routes||0);
       const isOptimal = efficiency >= 95;
       const bldgScore = Math.min(50, totalLevels * 12.5);
       const tuneScore = (efficiency / 100) * 50;
